@@ -306,7 +306,7 @@ MB.Audio = {
 
   startMusic(mode) {
     this.init();
-    if (this.backgroundPaused || document.hidden) return;
+    if (this.muted || this.backgroundPaused || document.hidden) return;
     if (!this.musicEnabled) return;
     const wanted = mode || 'hub';
     if (this.musicMode === wanted && this.musicTimer) return;
