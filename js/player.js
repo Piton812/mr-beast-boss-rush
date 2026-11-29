@@ -102,6 +102,7 @@ MB.Player = {
   noSword: false,
   noRobot: false,
   elytra: false,
+  adminFlight: false,
   fireworks: 0,
 
   init(scene, camera, world) {
