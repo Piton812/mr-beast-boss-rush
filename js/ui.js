@@ -101,6 +101,9 @@ MB.UI = {
     click('btn-admin-reset', function () {
       if (self.callbacks.onAdminReset) self.callbacks.onAdminReset();
     });
+    click('btn-admin-case-reset', function () {
+      if (self.callbacks.onAdminCaseReset) self.callbacks.onAdminCaseReset();
+    });
     click('btn-admin-money', function () {
       const input = self.el('admin-money-amount');
       if (self.callbacks.onAdminAddMoney) {
@@ -1138,6 +1141,126 @@ MB.UI = {
     this.fillAdminGear('admin-quiver', 'quiver', loadout.quiver);
     this.fillAdminGear('admin-armor', 'armor', loadout.armor);
     this.fillAdminGear('admin-robot', 'robot', loadout.robot);
+    this.renderAdminCases();
+  },
+
+  renderAdminCases() {
+    const box = this.el('admin-case-list');
+    if (!box || !MB.Data || !MB.Data.cases || !MB.Cases) return;
+    const admin = this.admin || {};
+    const overrides = admin.caseChances || {};
+    box.textContent = '';
+    Object.keys(MB.Data.cases).forEach(function (type, caseIndex) {
+      const def = MB.Data.cases[type];
+      if (!def || !def.items) return;
+      const details = document.createElement('details');
+      details.className = 'admin-case-group';
+      if (caseIndex === 0) details.open = true;
+
+      const summary = document.createElement('summary');
+      const title = document.createElement('span');
+      title.textContent = def.name;
+      const sum = document.createElement('span');
+      sum.className = 'admin-case-sum';
+      sum.dataset.case = type;
+      summary.appendChild(title);
+      summary.appendChild(sum);
+      details.appendChild(summary);
+
+      const rows = document.createElement('div');
+      rows.className = 'admin-case-rows';
+      def.items.forEach(function (item) {
+        const row = document.createElement('label');
+        row.className = 'admin-case-row';
+
+        const name = document.createElement('span');
+        name.className = 'admin-case-name';
+        name.textContent = item.name;
+
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.min = '0';
+        input.max = '100';
+        input.step = '0.1';
+        input.className = 'admin-case-chance';
+        input.dataset.case = type;
+        input.dataset.item = item.id;
+        let value = MB.Cases.defaultChance(type, item);
+        if (overrides[type] && overrides[type][item.id] != null) {
+          value = Number(overrides[type][item.id]);
+        }
+        if (!isFinite(value) || value < 0) value = 0;
+        input.value = String(Math.round(value * 100) / 100);
+
+        const actual = document.createElement('small');
+        actual.className = 'admin-case-actual';
+        actual.textContent = '0%';
+
+        row.appendChild(name);
+        row.appendChild(input);
+        row.appendChild(actual);
+        rows.appendChild(row);
+        input.addEventListener('input', function () {
+          MB.UI.updateAdminCaseSum(type);
+        });
+      });
+      details.appendChild(rows);
+      box.appendChild(details);
+      MB.UI.updateAdminCaseSum(type);
+    });
+  },
+
+  updateAdminCaseSum(type) {
+    const box = this.el('admin-case-list');
+    if (!box) return;
+    const inputs = box.querySelectorAll('input.admin-case-chance[data-case="' + type + '"]');
+    let total = 0;
+    inputs.forEach(function (input) {
+      const value = Number(input.value);
+      total += isFinite(value) && value > 0 ? value : 0;
+    });
+    inputs.forEach(function (input) {
+      const value = Number(input.value);
+      const actual = total > 0 && isFinite(value) ? (value / total) * 100 : 0;
+      const label = input.parentNode.querySelector('.admin-case-actual');
+      if (label) label.textContent = actual.toFixed(1) + '%';
+    });
+    const sum = box.querySelector('.admin-case-sum[data-case="' + type + '"]');
+    if (sum) {
+      sum.textContent = 'СУММА: ' + total.toFixed(1) + '%';
+      sum.classList.toggle('is-bad', total > 0 && Math.abs(total - 100) > 0.2);
+    }
+  },
+
+  readAdminCaseChances() {
+    const out = {};
+    const box = this.el('admin-case-list');
+    if (!box || !MB.Data || !MB.Data.cases) return out;
+    Object.keys(MB.Data.cases).forEach(function (type) {
+      const def = MB.Data.cases[type];
+      if (!def || !def.items) return;
+      const inputs = box.querySelectorAll('input.admin-case-chance[data-case="' + type + '"]');
+      if (!inputs.length) return;
+      const values = [];
+      let total = 0;
+      inputs.forEach(function (input) {
+        const value = Number(input.value);
+        const safe = isFinite(value) && value > 0 ? value : 0;
+        values.push({ id: input.dataset.item, value: safe });
+        total += safe;
+      });
+      const map = {};
+      def.items.forEach(function (item) {
+        const found = values.filter(function (entry) { return entry.id === item.id; })[0];
+        const raw = found ? found.value : 0;
+        const normalized = total > 0
+          ? (raw / total) * 100
+          : MB.Cases.defaultChance(type, item);
+        map[item.id] = Math.round(normalized * 100) / 100;
+      });
+      out[type] = map;
+    });
+    return out;
   },
 
   fillAdminGear(id, kind, selected) {
@@ -1199,6 +1322,7 @@ MB.UI = {
       potions: value('admin-potions', 5),
       autoPotions: checked('admin-auto-potions'),
       flight: checked('admin-flight'),
+      caseChances: this.readAdminCaseChances(),
       gear: gear
     };
   },

@@ -56,6 +56,7 @@ MB.Game = {
     this.loadRecords();
     this.loadProfile();
     this.loadAdmin();
+    this.applyCaseChances();
     this.detectAdminOwner();
     this.setupInstanceLock();
     MB.UI.setProfile(this.profile);
@@ -290,6 +291,7 @@ MB.Game = {
       onAdminOpen: function () { self.openAdmin(); },
       onAdminApply: function (data) { self.applyAdminPanel(data); },
       onAdminReset: function () { self.resetAdmin(); },
+      onAdminCaseReset: function () { self.resetCaseChances(); },
       onAdminAddMoney: function (amount) { self.adminAddMoney(amount); },
       onAdminEquipBest: function () { self.adminEquipBest(); }
     });
@@ -418,8 +420,20 @@ MB.Game = {
   adminDefaults() {
     return {
       speed: 1, damage: 1, bossDamage: 1, potions: 5,
-      autoPotions: false, flight: false
+      autoPotions: false, flight: false, caseChances: {}
     };
+  },
+
+  sanitizeCaseChances(value) {
+    if (MB.Cases && MB.Cases.sanitizeOverrides) {
+      return MB.Cases.sanitizeOverrides(value);
+    }
+    return {};
+  },
+
+  applyCaseChances() {
+    if (!MB.Cases || !MB.Cases.setChanceOverrides) return;
+    MB.Cases.setChanceOverrides((this.admin && this.admin.caseChances) || {});
   },
 
   loadAdmin() {
@@ -435,6 +449,7 @@ MB.Game = {
       this.admin.potions = MB.Utils.clamp(parseInt(data.potions, 10) || 0, 0, 99);
       this.admin.autoPotions = !!data.autoPotions;
       this.admin.flight = !!data.flight;
+      this.admin.caseChances = this.sanitizeCaseChances(data.caseChances);
     } catch (e) {
       this.admin = this.adminDefaults();
     }
@@ -491,7 +506,9 @@ MB.Game = {
         d.bossDamage == null ? 1 : Number(d.bossDamage), 0, this.adminMaxMultiplier),
       potions: MB.Utils.clamp(parseInt(d.potions, 10) || 0, 0, 99),
       autoPotions: !!d.autoPotions,
-      flight: !!d.flight
+      flight: !!d.flight,
+      caseChances: this.sanitizeCaseChances(
+        d.caseChances == null ? this.admin.caseChances : d.caseChances)
     };
     const gear = d.gear || {};
     ['sword', 'quiver', 'armor', 'robot'].forEach((kind) => {
@@ -500,6 +517,7 @@ MB.Game = {
       }
     });
     this.persistAdmin();
+    this.applyCaseChances();
     this.persistProfile();
     MB.Cases.applyLoadout(MB.Player, this.profile);
     this.applyAdminToPlayer();
@@ -512,10 +530,20 @@ MB.Game = {
   resetAdmin() {
     this.admin = this.adminDefaults();
     this.persistAdmin();
+    this.applyCaseChances();
     this.applyAdminToPlayer();
     if (MB.Player) MB.Player.potions = MB.Config.player.potion.count;
     MB.UI.setAdmin(this.admin);
     MB.UI.toast('Админ-настройки сброшены', 'info');
+  },
+
+  resetCaseChances() {
+    this.admin = this.admin || this.adminDefaults();
+    this.admin.caseChances = {};
+    this.persistAdmin();
+    this.applyCaseChances();
+    MB.UI.setAdmin(this.admin);
+    MB.UI.toast('Шансы кейсов сброшены', 'info');
   },
 
   adminAddMoney(amount) {

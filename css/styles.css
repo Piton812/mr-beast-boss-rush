@@ -940,6 +940,140 @@ select {
   margin: 8px 0 12px;
 }
 
+.admin-cases {
+  margin: 14px 0;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.admin-cases-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.admin-cases-head > span {
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+}
+
+.admin-case-reset {
+  width: auto;
+  min-height: 0;
+  padding: 6px 9px;
+  font-size: 10px;
+}
+
+.admin-cases > .note {
+  margin: 6px 0 10px;
+}
+
+.admin-case-list {
+  display: grid;
+  gap: 8px;
+}
+
+.admin-case-group {
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.035);
+  padding: 8px 10px;
+}
+
+.admin-case-group summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  list-style: none;
+}
+
+.admin-case-group summary::-webkit-details-marker {
+  display: none;
+}
+
+.admin-case-group summary::before {
+  content: '▸';
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.admin-case-group[open] summary::before {
+  content: '▾';
+}
+
+.admin-case-group summary > span:first-child {
+  flex: 1;
+}
+
+.admin-case-sum {
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.admin-case-sum.is-bad {
+  color: #ff6d78;
+}
+
+.admin-case-rows {
+  display: grid;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.admin-case-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 82px 52px;
+  align-items: center;
+  gap: 7px;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.admin-case-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-case-row input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(0, 0, 0, 0.42);
+  color: #fff;
+  font: inherit;
+  text-align: right;
+}
+
+.admin-case-row input:focus {
+  outline: none;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(255, 212, 0, 0.16);
+}
+
+.admin-case-actual {
+  color: var(--muted);
+  font-size: 9px;
+  text-align: right;
+  white-space: nowrap;
+}
+
 .admin-modal .opt {
   display: flex;
   flex-direction: column;
@@ -1002,6 +1136,9 @@ select {
 @media (max-width: 560px) {
   .admin-grid,
   .admin-gear { grid-template-columns: 1fr; }
+  .admin-case-row { grid-template-columns: minmax(0, 1fr) 70px 46px; }
+  .admin-cases-head { align-items: flex-start; flex-direction: column; }
+  .admin-case-reset { width: 100%; }
 }
 
 .hub-inventory-btn {

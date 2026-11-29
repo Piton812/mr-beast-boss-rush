@@ -6,6 +6,10 @@ window.MB = window.MB || {};
 MB.Cases = {
   RARITY_ORDER: ['common', 'uncommon', 'rare', 'epic', 'mythic', 'legendary', 'ultra'],
 
+  // Переопределения шансов из админ-панели: { swords: { holy_sword: 100, ... } }.
+  // Значения хранятся в процентах и нормализуются при ролле.
+  chanceOverrides: {},
+
   caseById(id) {
     return (MB.Data.cases && MB.Data.cases[id]) || null;
   },
@@ -21,16 +25,64 @@ MB.Cases = {
     return def ? def.items : [];
   },
 
-  totalWeight(items) {
+  sanitizeOverrides(overrides) {
+    const source = overrides && typeof overrides === 'object' ? overrides : {};
+    const cases = (MB.Data && MB.Data.cases) || {};
+    const out = {};
+    Object.keys(cases).forEach(function (type) {
+      const def = cases[type];
+      const raw = source[type];
+      if (!def || !def.items || !raw || typeof raw !== 'object') return;
+      const map = {};
+      let total = 0;
+      def.items.forEach(function (item) {
+        if (!Object.prototype.hasOwnProperty.call(raw, item.id)) return;
+        const value = Number(raw[item.id]);
+        if (!isFinite(value) || value < 0) return;
+        const clamped = Math.min(1000000, value);
+        map[item.id] = clamped;
+        total += clamped;
+      });
+      if (total > 0) out[type] = map;
+    });
+    return out;
+  },
+
+  setChanceOverrides(overrides) {
+    this.chanceOverrides = this.sanitizeOverrides(overrides);
+    return this.chanceOverrides;
+  },
+
+  weightOf(type, item) {
+    if (!item) return 0;
+    const map = (this.chanceOverrides || {})[type];
+    if (map && Object.prototype.hasOwnProperty.call(map, item.id)) {
+      const value = Number(map[item.id]);
+      return isFinite(value) ? Math.max(0, value) : 0;
+    }
+    return Math.max(0, item.weight || 0);
+  },
+
+  totalWeight(items, type) {
     let total = 0;
-    for (let i = 0; i < items.length; i += 1) total += Math.max(0, items[i].weight || 0);
+    for (let i = 0; i < items.length; i += 1) total += this.weightOf(type, items[i]);
     return total;
   },
 
-  chance(type, item) {
-    const total = this.totalWeight(this.itemsOf(type));
+  // Стандартный шанс по исходным весам — нужен для заполнения админ-формы.
+  defaultChance(type, item) {
+    const items = this.itemsOf(type);
+    const total = items.reduce(function (sum, entry) {
+      return sum + Math.max(0, entry.weight || 0);
+    }, 0);
     if (!total || !item) return 0;
-    return ((item.weight || 0) / total) * 100;
+    return (Math.max(0, item.weight || 0) / total) * 100;
+  },
+
+  chance(type, item) {
+    const total = this.totalWeight(this.itemsOf(type), type);
+    if (!total || !item) return 0;
+    return (this.weightOf(type, item) / total) * 100;
   },
 
   power(item) {
@@ -40,11 +92,11 @@ MB.Cases = {
   // Взвешенный ролл. random() возвращает [0, 1), pool — необязательный список.
   roll(type, random, pool) {
     const items = pool && pool.length ? pool : this.itemsOf(type);
-    const total = this.totalWeight(items);
+    const total = this.totalWeight(items, type);
     if (!total) return null;
     let r = (typeof random === 'function' ? random() : Math.random()) * total;
     for (let i = 0; i < items.length; i += 1) {
-      r -= Math.max(0, items[i].weight || 0);
+      r -= this.weightOf(type, items[i]);
       if (r < 0) return items[i];
     }
     return items[items.length - 1];
