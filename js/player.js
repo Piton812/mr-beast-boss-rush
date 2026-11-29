@@ -40,6 +40,8 @@ MB.Player = {
   bounds: 25,
   speedMul: 1,
   damageMul: 1,
+  bowMul: 1,
+  teamDodge: 0,
   adminBossDamage: 1,
   adminPotions: 0,
   adminAutoPotions: false,
@@ -140,6 +142,8 @@ MB.Player = {
     this.potionCd = 0;
     this.dashT = 0;
     this.invulnT = 0;
+    this.teamDodge = 0;
+    this.bowMul = 1;
     this.robotActive = false;
     this.robotRefillT = 0;
     this.robotLaserCd = 0;
@@ -362,6 +366,15 @@ MB.Player = {
     if (this.dead || this.mode !== 'fight') return false;
     if (MB.Game && MB.Game.godMode) return false;
     if (this.dashT > 0 || this.invulnT > 0) return false;
+    const noDodge = kind === 'fall' || kind === 'drown' || kind === 'void' ||
+      kind === 'lava' || kind === 'hazard' || kind === 'darkness';
+    if (this.teamDodge > 0 && !noDodge && Math.random() < this.teamDodge) {
+      this.invulnT = 0.28;
+      MB.Effects.spark(this.pos.add(new BABYLON.Vector3(0, 1, 0)), '#4dc9ff', 12, 5);
+      MB.UI.toast('КРИС: УКЛОНЕНИЕ!', 'good');
+      MB.Audio.sfx('dash');
+      return false;
+    }
     const cfg = MB.Config.player;
     const o = opts || {};
     if (this.adminBossDamage != null && this.adminBossDamage <= 0) return false;
@@ -1020,7 +1033,8 @@ MB.Player = {
         if (canControl && this.bowCd <= 0) {
           this.bowCd = cfg.bow.cooldown;
           const damage = Math.max(1, Math.round(
-            MB.Utils.lerp(cfg.bow.minDamage, cfg.bow.maxDamage, charge) * (this.damageMul || 1)
+            MB.Utils.lerp(cfg.bow.minDamage, cfg.bow.maxDamage, charge) *
+            (this.damageMul || 1) * (this.bowMul || 1)
           ));
           MB.Audio.sfx('bow');
           if (this.hooks.onShoot) {

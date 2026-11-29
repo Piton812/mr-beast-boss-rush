@@ -74,7 +74,7 @@ MB.UI = {
         return;
       }
       if (!self.caseDef) return;
-      if (MB.Cases.moneyOf(self.caseDef.run) < self.caseDef.def.cost) return;
+      if (MB.Cases.moneyOf(self.caseDef.run) < self.caseDef.cost) return;
       if (self.callbacks.onCaseOpen) self.callbacks.onCaseOpen(self.caseDef.def.id);
     });
     click('btn-case-close', function () { self.hideCase(); });
@@ -783,6 +783,59 @@ MB.UI = {
     this.renderCases(profile, 'menu-cases');
   },
 
+  renderTeam(profile) {
+    const grid = this.el('menu-team');
+    if (!grid || !MB.Data || !MB.Data.team || !MB.Team) return;
+    const self = this;
+    const wallet = Math.max(0, parseInt(profile && profile.wallet, 10) || 0);
+    grid.textContent = '';
+    Object.keys(MB.Data.team).forEach(function (id) {
+      const def = MB.Data.team[id];
+      const owned = MB.Team.has(profile, id);
+      const cost = MB.Team.cost(id);
+      const card = document.createElement('div');
+      card.className = 'team-card' + (owned ? ' is-owned' : '');
+      card.style.setProperty('--team-color', def.color || '#ffd400');
+
+      const icon = document.createElement('span');
+      icon.className = 'team-icon';
+      icon.textContent = def.icon || '★';
+
+      const info = document.createElement('span');
+      info.className = 'team-info';
+      const name = document.createElement('b');
+      name.textContent = def.name;
+      const passive = document.createElement('em');
+      passive.textContent = def.passive || '';
+      const desc = document.createElement('small');
+      desc.textContent = def.desc || '';
+      info.appendChild(name);
+      info.appendChild(passive);
+      info.appendChild(desc);
+
+      const side = document.createElement('span');
+      side.className = 'team-side';
+      const price = document.createElement('b');
+      price.className = 'team-price';
+      price.textContent = owned ? 'В КОМАНДЕ' : MB.Utils.formatMoney(cost);
+      const buy = document.createElement('button');
+      buy.type = 'button';
+      buy.className = 'btn ' + (owned ? 'btn-ghost' : 'btn-primary') + ' team-buy';
+      buy.textContent = owned ? 'НАНЯТ' : (wallet < cost ? 'НЕ ХВАТАЕТ' : 'НАНЯТЬ');
+      buy.disabled = owned;
+      buy.addEventListener('click', function () {
+        if (self.callbacks.onTeamBuy) self.callbacks.onTeamBuy(id);
+      });
+      side.appendChild(price);
+      side.appendChild(buy);
+
+      card.appendChild(icon);
+      card.appendChild(info);
+      card.appendChild(side);
+      grid.appendChild(card);
+    });
+  },
+
   renderCases(run, containerId) {
     const grid = this.el(containerId || 'menu-cases');
     if (!grid) return;
@@ -791,7 +844,8 @@ MB.UI = {
     Object.keys(MB.Data.cases || {}).forEach(function (type) {
       const def = MB.Data.cases[type];
       const equipped = MB.Cases.equippedItem(run, def.kind);
-      const locked = MB.Cases.moneyOf(run) < def.cost;
+      const cost = MB.Cases.caseCost(run, def);
+      const locked = MB.Cases.moneyOf(run) < cost;
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'case-card' + (locked ? ' is-locked' : '');
@@ -818,7 +872,7 @@ MB.UI = {
       side.className = 'case-side';
       const price = document.createElement('b');
       price.className = 'case-price';
-      price.textContent = MB.Utils.formatMoney(def.cost);
+      price.textContent = MB.Utils.formatMoney(cost);
       const status = document.createElement('small');
       status.className = 'case-status';
       status.textContent = locked ? 'НЕ ХВАТАЕТ' : 'ОТКРЫТЬ';
@@ -838,7 +892,8 @@ MB.UI = {
 
   showCase(def, run) {
     const money = MB.Cases.moneyOf(run);
-    this.caseDef = { def: def, run: run, money: money };
+    const cost = MB.Cases.caseCost(run, def);
+    this.caseDef = { def: def, run: run, money: money, cost: cost };
     this.caseResult = false;
     const screen = this.el('screen-case');
     if (screen) {
@@ -851,7 +906,7 @@ MB.UI = {
     };
     set('case-title', def.name);
     set('case-desc', def.desc);
-    set('case-cost', MB.Utils.formatMoney(def.cost));
+    set('case-cost', MB.Utils.formatMoney(cost));
 
     const owned = run.collection || [];
     const drops = this.el('case-drops');
@@ -896,17 +951,18 @@ MB.UI = {
     if (result) result.classList.add('is-hidden');
     const btn = this.el('btn-case-open');
     if (btn) {
-      btn.disabled = money < def.cost;
-      btn.textContent = money < def.cost
-        ? 'НЕ ХВАТАЕТ ' + MB.Utils.formatMoney(def.cost - money)
-        : 'ОТКРЫТЬ ЗА ' + MB.Utils.formatMoney(def.cost);
+      btn.disabled = money < cost;
+      btn.textContent = money < cost
+        ? 'НЕ ХВАТАЕТ ' + MB.Utils.formatMoney(cost - money)
+        : 'ОТКРЫТЬ ЗА ' + MB.Utils.formatMoney(cost);
     }
   },
 
   showCaseResult(result, run) {
     if (!result || !result.item) return;
     const money = MB.Cases.moneyOf(run);
-    this.caseDef = { def: result.caseDef, run: run, money: money };
+    const cost = result.spent != null ? result.spent : MB.Cases.caseCost(run, result.caseDef);
+    this.caseDef = { def: result.caseDef, run: run, money: money, cost: cost };
     this.caseResult = true;
     const screen = this.el('screen-case');
     if (screen) screen.classList.add('is-result');
@@ -1459,6 +1515,7 @@ MB.UI = {
     if (total) total.textContent = MB.Utils.formatMoney(this.records.total);
     if (runs) runs.textContent = String(this.records.runs);
     this.renderMenuCases(profile);
+    this.renderTeam(profile);
   },
 
   floatText(worldPos, text, color) {

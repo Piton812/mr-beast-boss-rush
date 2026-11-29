@@ -121,6 +121,20 @@ MB.BossAI = {
           return 0;
         }
         let mult = 1;
+        // Особенности боссов: слабые места, огонь и дальность стрел.
+        if (def.arrowMul && kind === 'arrow') {
+          n *= def.arrowMul;
+        }
+        if (def.meleeMul && kind && kind.indexOf('melee') >= 0) {
+          n *= def.meleeMul;
+        }
+        if (def.fireWeakness && (kind === 'fire' || kind === 'fire-arrow' || kind === 'fire-melee')) {
+          n *= def.fireWeakness;
+        }
+        if (def.arrowRange && kind === 'arrow' && MB.Game && MB.Game.Player) {
+          const range = MB.Utils.dist2D(b.root.position, MB.Game.Player.pos);
+          if (range > def.arrowRange) n *= (def.arrowRangeMul == null ? 0.25 : def.arrowRangeMul);
+        }
         if (def.id === 'wither' && b.phase >= 2) mult = 0.72;
         if (def.id === 'ravager' && b.state === 'stunned') mult = 1.5;
         if (def.id === 'warden' && b.phase >= 2) mult = 0.88;
@@ -182,6 +196,11 @@ MB.BossAI = {
         b.crystals = [];
         b.rocks.forEach(function (rock) { if (rock && !rock.isDisposed()) rock.dispose(); });
         b.rocks = [];
+        (b.zones || []).forEach(function (zone) {
+          if (zone && zone.mesh && !zone.mesh.isDisposed()) zone.mesh.dispose();
+        });
+        b.zones = [];
+        if (MB.World && MB.World.setVisibility) MB.World.setVisibility(1);
         MB.Effects.burst(root.position.add(new BABYLON.Vector3(0, b.height * 0.5, 0)), def.accent, 2.4);
         MB.Effects.burst(root.position.add(new BABYLON.Vector3(0, 1, 0)), '#ffffff', 1.4);
         MB.Effects.shake(1.2);
@@ -521,6 +540,14 @@ MB.BossAI = {
           const z = b.zones[i];
           z.t -= dt;
           z.tick -= dt;
+          if (z.vx || z.vz) {
+            z.x = MB.Utils.clamp(z.x + z.vx * dt, -b.bounds, b.bounds);
+            z.z = MB.Utils.clamp(z.z + z.vz * dt, -b.bounds, b.bounds);
+            if (z.mesh && !z.mesh.isDisposed()) {
+              z.mesh.position.x = z.x;
+              z.mesh.position.z = z.z;
+            }
+          }
 
           // Притяжение (водоворот Левиафана): работает постоянно, не по тикам урона.
           if (z.kind === 'pull' && !player.dead && player.applyPull) {
@@ -562,7 +589,10 @@ MB.BossAI = {
               player.applyPull({ x: z.x, z: z.z }, z.pullPower || 10, 0.4);
             }
           }
-          if (z.t <= 0) b.zones.splice(i, 1);
+          if (z.t <= 0) {
+            if (z.mesh && !z.mesh.isDisposed()) z.mesh.dispose();
+            b.zones.splice(i, 1);
+          }
         }
       },
 
@@ -1020,6 +1050,27 @@ MB.BossAI = {
       });
     },
 
+    // Движущаяся огненная зона: торнадо/электрическая буря.
+    movingZone(b, pos, radius, duration, dps, color, vx, vz) {
+      const mesh = MB.Models.sphere(b.scene, 'movingZone', Math.max(1.4, radius * 0.8),
+        color || '#ff7a3c', null, pos.x, 0.8, pos.z, { glow: color || '#ff7a3c' });
+      if (mesh) mesh.isPickable = false;
+      b.zones.push({
+        kind: 'circle', x: pos.x, z: pos.z, radius: radius,
+        t: duration, tick: 0, dps: dps, color: color || '#ff7a3c',
+        vx: vx || 0, vz: vz || 0, mesh: mesh
+      });
+    },
+
+    slowZone(b, pos, radius, duration, dps, color, effect) {
+      MB.Effects.telegraphCircle(pos, radius, Math.min(0.8, duration), color || '#8ef0ff');
+      b.zones.push({
+        kind: 'circle', x: pos.x, z: pos.z, radius: radius,
+        t: duration, tick: 0, dps: dps || 0, color: color || '#8ef0ff',
+        effect: effect || 'freeze'
+      });
+    },
+
     lineZone(b, from, to, width, duration, dps, color) {
       MB.Effects.telegraphLine(from, to, width, duration, color || '#ffe36a');
       b.zones.push({
@@ -1434,6 +1485,18 @@ MB.BossAI = {
             MB.Models.box(scene, 'cLeg' + k, 0.22, 0.4, 0.22, '#2f7a34', root,
               side * 0.24, 0.2, (k % 2 ? -0.16 : 0.16));
           }
+        } else if (type === 'sapling') {
+          kind = 'sapling';
+          hp = 34;
+          speed = 3.6;
+          dmg = 7;
+          color = '#5a8f3a';
+          MB.Models.box(scene, 'spTrunk', 0.42, 0.9, 0.42, '#6b4326', root, 0, 0.55, 0);
+          MB.Models.box(scene, 'spHead', 0.85, 0.55, 0.85, color, root, 0, 1.25, 0);
+          MB.Models.box(scene, 'spLeafL', 0.5, 0.28, 0.6, '#7aff9a', root, -0.35, 1.1, 0);
+          MB.Models.box(scene, 'spLeafR', 0.5, 0.28, 0.6, '#7aff9a', root, 0.35, 1.1, 0);
+          MB.Models.box(scene, 'spEyeL', 0.1, 0.1, 0.04, '#071007', root, -0.16, 1.28, 0.44);
+          MB.Models.box(scene, 'spEyeR', 0.1, 0.1, 0.04, '#071007', root, 0.16, 1.28, 0.44);
         } else if (type === 'bee') {
           kind = 'bee';
           hp = 25;

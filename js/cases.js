@@ -110,6 +110,7 @@ MB.Cases = {
   ensureRun(run) {
     if (!run) return null;
     if (MB.Items && MB.Items.ensureProfile) MB.Items.ensureProfile(run);
+    if (MB.Team && MB.Team.ensureProfile) MB.Team.ensureProfile(run);
     if (!run.collection) run.collection = [];
     if (!run.loadout) run.loadout = { sword: null, armor: null, quiver: null, robot: null };
     if (run.loadout.quiver === undefined) run.loadout.quiver = null;
@@ -125,14 +126,21 @@ MB.Cases = {
     return this.itemById(type, run.loadout[type]);
   },
 
+  caseCost(target, def) {
+    const base = Math.max(0, Number(def && def.cost) || 0);
+    const discount = MB.Team ? MB.Team.value(target, 'caseDiscount') : 0;
+    return Math.max(0, Math.round(base * (1 - Math.min(0.9, discount))));
+  },
+
   open(run, type, options) {
     const def = this.caseById(type);
     if (!def) return { ok: false, reason: 'case' };
     this.ensureRun(run);
     const useWallet = run.wallet != null;
     const money = this.moneyOf(run);
-    if (money < def.cost) {
-      return { ok: false, reason: 'money', missing: def.cost - money, caseDef: def };
+    const cost = this.caseCost(run, def);
+    if (money < cost) {
+      return { ok: false, reason: 'money', missing: cost - money, caseDef: def, cost: cost };
     }
 
     const owned = run.collection;
@@ -147,11 +155,11 @@ MB.Cases = {
 
     const duplicate = owned.indexOf(item.id) >= 0;
     if (useWallet) {
-      run.wallet -= def.cost;
-      run.spent += def.cost;
+      run.wallet -= cost;
+      run.spent += cost;
     } else {
-      run.money -= def.cost;
-      run.caseSpent += def.cost;
+      run.money -= cost;
+      run.caseSpent += cost;
     }
     if (!duplicate) {
       owned.push(item.id);
@@ -165,7 +173,7 @@ MB.Cases = {
     if (stronger) run.loadout[item.kind] = item.id;
 
     return {
-      ok: true, caseDef: def, item: item, spent: def.cost, duplicate: duplicate,
+      ok: true, caseDef: def, item: item, spent: cost, cost: cost, duplicate: duplicate,
       count: run.counts[item.id],
       money: this.moneyOf(run), strength: stronger, previous: current,
       chance: this.chance(type, item)

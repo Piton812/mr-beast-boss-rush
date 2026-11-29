@@ -23,6 +23,7 @@ MB.Rules = {
       lost: 0,
       loadout: { sword: null, armor: null },
       collection: [],
+      team: [],
       caseSpent: 0,
       floor: 1
     };

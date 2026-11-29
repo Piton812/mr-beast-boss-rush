@@ -138,8 +138,23 @@ MB.BossAI.behaviors.fire_dragon = function (b, p, dt, H) {
     return;
   }
 
+  // --- Огненные торнадо: медленно движутся по арене ---
+  if (H.cool(b, 'tornado', b.phase > 1 ? 9 : 12)) {
+    const count = b.phase > 1 ? 3 : 2;
+    for (let i = 0; i < count; i += 1) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const x = side * MB.Utils.rand(13, 22);
+      const z = MB.Utils.rand(-16, 16);
+      H.movingZone(b, { x: x, z: z }, 3.8, 8, 7, '#ff7a3c',
+        MB.Utils.rand(-1.3, 1.3), MB.Utils.rand(-1.3, 1.3));
+    }
+    MB.UI.toast('ОГНЕННЫЕ ТОРНАДО — НЕ ВХОДИ В НИХ!', 'bad');
+  }
+
   if (d < 16 && H.cool(b, 'wing', 6)) {
     H.shockwave(b, 8, 12, '#ffd400');
+    // Крылья отбрасывают, если игрок пытается стоять вплотную.
+    if (d < 10) H.knockAway(b, b.root.position, 18);
   }
 };
 
@@ -205,7 +220,7 @@ MB.BossAI.behaviors.stone_golem = function (b, p, dt, H) {
 // ТЗ: Swarm_Summon (волны пчёл-миньонов), Stinger_Dash (рывок с ядом),
 //      Honey_Slow (липкие снаряды и зоны).
 MB.BossAI.behaviors.giant_bee = function (b, p, dt, H) {
-  b.flyY = 4.0;
+  b.flyY = b.phase > 1 ? 5.8 : 4.0;
   if (!b.styleSign) b.styleSign = Math.random() < 0.5 ? -1 : 1;
   const d = H.dist(b, p);
 
@@ -289,6 +304,14 @@ MB.BossAI.behaviors.necromancer = function (b, p, dt, H) {
   }
   b.lastHp = b.hp;
 
+  // --- Dark_Beam: тёмный луч во второй фазе ---
+  if (b.phase > 1 && H.cool(b, 'darkBeam', 8)) {
+    H.beam(b, {
+      damage: 22, delay: 0.9, width: 2.2, color: '#b06cff', hitWidth: 2.0
+    });
+    MB.UI.toast('ТЁМНЫЙ ЛУЧ НЕКРОМАНТА!', 'bad');
+  }
+
   // --- Minion_Resurrection: волны нежити ---
   if (H.cool(b, 'summon', b.phase > 1 ? 7 : 9.5)) {
     H.summonWave(b, [
@@ -340,35 +363,90 @@ MB.BossAI.behaviors.necromancer = function (b, p, dt, H) {
 };
 
 // ---------- 6. Зевс ----------
+// Молнии с упреждением, электрические заряды, грозовой рывок и погодный контроль.
 MB.BossAI.behaviors.zeus = function (b, p, dt, H) {
-  b.flyY = 2.0;
+  b.flyY = b.phase > 1 ? 4.2 : 2.8;
   if (!b.styleSign) b.styleSign = Math.random() < 0.5 ? -1 : 1;
+  if (!b.mech) b.mech = { stormT: 0, stormActive: false };
   const d = H.dist(b, p);
 
   H.keepDistance(b, p, 18, 27, 8, dt);
   H.moveStyle(b, dt, { approach: 0.25, strafe: 0.5 });
   if (b.style !== 'wait') H.strafe(b, p, 21, 6, dt, b.styleSign);
 
-  if (H.cool(b, 'bolt', 3)) {
-    H.windup(b, 'bolt', 0.65, function () {
-      for (let i = 0; i < (b.phase > 1 ? 2 : 1); i += 1) {
-        const pt = {
-          x: p.pos.x + MB.Utils.rand(-9, 9),
-          z: p.pos.z + MB.Utils.rand(-9, 9)
-        };
-        MB.Effects.telegraphCircle(pt, 3.6, 1.0, '#dfe8ff');
-        H.delayed(b, 1.0, function () {
+  // --- Weather_Control: гроза ухудшает видимость ---
+  b.mech.stormT = Math.max(0, (b.mech.stormT || 0) - dt);
+  if (b.mech.stormT <= 0 && H.cool(b, 'storm', b.phase > 1 ? 14 : 18)) {
+    b.mech.stormT = 10;
+    b.mech.stormActive = true;
+    if (MB.World && MB.World.setVisibility) MB.World.setVisibility(0.65);
+    MB.UI.toast('ГРОЗА — ВИДИМОСТЬ ПАДАЕТ!', 'bad');
+    H.delayed(b, 10, function () {
+      b.mech.stormActive = false;
+      if (MB.World && MB.World.setVisibility) MB.World.setVisibility(1);
+      if (!b.alive) return;
+    });
+  }
+
+  // --- Lightning_Strikes: бьёт по текущей и упреждённой точке ---
+  if (H.cool(b, 'bolt', b.phase > 1 ? 2.8 : 4.2)) {
+    H.windup(b, 'bolt', 0.55, function () {
+      const vx = p.vel ? p.vel.x : 0;
+      const vz = p.vel ? p.vel.z : 0;
+      const points = [
+        { x: p.pos.x, z: p.pos.z },
+        { x: p.pos.x + vx * 0.55, z: p.pos.z + vz * 0.55 },
+        { x: p.pos.x + vx * 1.05 + MB.Utils.rand(-2, 2), z: p.pos.z + vz * 1.05 + MB.Utils.rand(-2, 2) }
+      ];
+      if (b.phase > 1) {
+        points.push({ x: p.pos.x + MB.Utils.rand(-7, 7), z: p.pos.z + MB.Utils.rand(-7, 7) });
+      }
+      points.forEach(function (pt, i) {
+        const delay = 0.75 + i * 0.16;
+        MB.Effects.telegraphCircle(pt, 3.4, delay, '#dfe8ff');
+        H.delayed(b, delay, function () {
           MB.Effects.beam(
             new BABYLON.Vector3(pt.x, 40, pt.z),
             new BABYLON.Vector3(pt.x, 0.4, pt.z),
-            '#dfe8ff', 0.45
+            '#dfe8ff', 0.38
           );
-          MB.Effects.shake(0.8);
+          MB.Effects.burst(new BABYLON.Vector3(pt.x, 0.7, pt.z), '#dfe8ff', 1.3);
+          MB.Effects.shake(0.65);
           MB.Audio.sfx('laser');
-          if (MB.Utils.dist2D(pt, p.pos) < 3.8) p.takeDamage(20, 'lightning', { minHearts: 2 });
+          if (!p.dead && MB.Utils.dist2D(pt, p.pos) < 3.8) {
+            p.takeDamage(18, 'lightning', { minHearts: 2 });
+            if (p.applySlow) p.applySlow(2.0, 0.6);
+          }
         });
-        H.lingering(b, pt, 3.6, 5, 11, '#ffe36a');
-      }
+        H.lingering(b, pt, 3.4, 4.0, 8, '#ffe36a');
+      });
+    });
+  }
+
+  // --- Chain_Lightning: электрические заряды с замедлением ---
+  if (H.cool(b, 'chain', b.phase > 1 ? 4.5 : 6.5)) {
+    H.volley(b, p, {
+      count: b.phase > 1 ? 4 : 2, spread: 0.2, speed: 20,
+      damage: 12, kind: 'orb', color: '#dfe8ff', radius: 0.6,
+      slowT: 2.5, slowFactor: 0.55
+    });
+    MB.UI.toast('ЦЕПНАЯ МОЛНИЯ — ЗАМЕДЛЕНИЕ!', 'warn');
+  }
+
+  // --- Storm_Rush: рывок и круговой электрический взрыв ---
+  if (d < 15 && H.cool(b, 'rush', b.phase > 1 ? 7 : 9)) {
+    const target = { x: p.pos.x, z: p.pos.z };
+    MB.Effects.telegraphCircle(target, 6, 0.65, '#dfe8ff');
+    MB.UI.toast('ЗЕВС ДЕЛАЕТ ГРОЗОВОЙ РЫВОК!', 'bad');
+    H.delayed(b, 0.65, function () {
+      H.lunge(b, target, 0.35, 4);
+      H.delayed(b, 0.38, function () {
+        H.shockwave(b, 9, 22, '#dfe8ff', { minHearts: 2 });
+        if (!p.dead && MB.Utils.dist2D(target, p.pos) < 9.5) {
+          if (p.applySlow) p.applySlow(2.2, 0.55);
+          H.knockAway(b, target, 14);
+        }
+      });
     });
   }
 
@@ -435,6 +513,15 @@ MB.BossAI.behaviors.void_panther = function (b, p, dt, H) {
     });
   }
 
+  // --- Дальний рывок через арену ---
+  if (H.cool(b, 'arenaDash', b.phase > 1 ? 7 : 10)) {
+    H.chargeAt(b, p, {
+      speed: b.phase > 1 ? 34 : 28, damage: 26, duration: 0.75,
+      width: 2.8, color: '#b06cff', minHearts: 2
+    });
+    MB.UI.toast('ПАНТЕРА ГОТОВИТ РЫВОК ЧЕРЕЗ АРЕНУ!', 'bad');
+  }
+
   if (d < 10 && H.cool(b, 'claw', 4.5)) {
     const pt = { x: p.pos.x, z: p.pos.z };
     MB.Effects.telegraphCircle(pt, 4.5, 0.55, '#ff3b3b');
@@ -473,50 +560,81 @@ MB.BossAI.behaviors.void_panther = function (b, p, dt, H) {
 };
 
 // ---------- 8. Древний энт ----------
+// Корневые шипы, лесные миньоны, удар по земле, броня и огненная уязвимость.
 MB.BossAI.behaviors.ancient_ent = function (b, p, dt, H) {
   b.flyY = 0; // энт не двигается
+  if (!b.mech) b.mech = { regenT: 8, spikeT: 0 };
   const d = H.dist(b, p);
 
-  if (H.cool(b, 'orbs', 3.2)) {
-    H.windup(b, 'orbs', 0.65, function () {
-      H.volley(b, p, {
-        count: b.phase > 1 ? 5 : 3, spread: 0.2, speed: 16,
-        damage: 14, kind: 'orb', color: '#b06cff', homing: true, radius: 0.55
-      });
-    });
+  // Регенерация коры: работает только на земле и прерывается огнём.
+  b.mech.regenT = Math.max(0, (b.mech.regenT || 0) - dt);
+  if (b.mech.regenT <= 0 && b.burnT <= 0 && b.hp < b.maxHp && b.alive) {
+    b.mech.regenT = 10;
+    b.hp = Math.min(b.maxHp, b.hp + b.maxHp * 0.012);
+    MB.UI.floatText(
+      new BABYLON.Vector3(b.root.position.x, b.root.position.y + b.height * 0.55, b.root.position.z),
+      'КОРА ВОССТАНАВЛИВАЕТСЯ', '#7aff9a'
+    );
+    if (b.hooks.onHp) b.hooks.onHp(b);
   }
 
-  if (H.cool(b, 'creepers', 8)) {
-    H.summon(b, b.phase > 1 ? 3 : 2, 'creeper');
-    MB.UI.toast('ЭНТ ПРИЗЫВАЕТ КРИПЕРОВ', 'bad');
+  // Корневые шипы: линия последовательных разломов к игроку.
+  if (H.cool(b, 'roots', b.phase > 1 ? 4.2 : 6.2)) {
+    H.anim(b, 'roots', 1.0);
+    MB.UI.toast('КОРНИ ИДУТ ПО ЛИНИИ — УХОДИ В СТОРОНУ!', 'warn');
+    const from = { x: b.root.position.x, z: b.root.position.z };
+    const to = { x: p.pos.x, z: p.pos.z };
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const stepX = dx / len;
+    const stepZ = dz / len;
+    H.lineZone(b, from, { x: p.pos.x, z: p.pos.z }, 3.2, 0.15, 0, '#7aff9a');
+    for (let i = 0; i < 5; i += 1) {
+      const pt = { x: from.x + stepX * (5 + i * 4), z: from.z + stepZ * (5 + i * 4) };
+      (function (point, index) {
+        MB.Effects.telegraphCircle(point, 3.4, 0.5 + index * 0.18, '#7aff9a');
+        H.delayed(b, 0.5 + index * 0.18, function () {
+          MB.Effects.burst(new BABYLON.Vector3(point.x, 0.55, point.z), '#7aff9a', 1.2);
+          MB.Effects.shake(0.35);
+          if (!p.dead && MB.Utils.dist2D(point, p.pos) < 3.8) {
+            p.takeDamage(12, 'roots', { minHearts: 1 });
+            p.applySlow(2.0, 0.5);
+            if (p.knockback) p.knockback(stepX, stepZ, 10);
+          }
+        });
+      }(pt, i));
+    }
   }
 
-  if (H.cool(b, 'roots', 5)) {
-    MB.UI.toast('КОРНИ ИЩУТ ТЕБЯ', 'warn');
-    H.anim(b, 'roots', 1.1);
-    H.delayed(b, 1.0, function () {
-      const pt = { x: p.pos.x, z: p.pos.z };
-      MB.Effects.telegraphCircle(pt, 4, 0.35, '#7aff9a');
-      H.delayed(b, 0.35, function () {
-        MB.Effects.burst(new BABYLON.Vector3(pt.x, 0.6, pt.z), '#7aff9a', 1.6);
-        MB.Effects.shake(0.5);
-        if (!p.dead && MB.Utils.dist2D(pt, p.pos) < 4.2) {
-          p.takeDamage(16, 'roots');
-          p.applySlow(2.5, 0.5);
-        }
-      });
-    });
+  // Лесные миньоны: саженцы, затем криперы.
+  if (H.cool(b, 'saplings', 10)) {
+    H.summon(b, b.phase > 1 ? 4 : 3, 'sapling');
+    MB.UI.toast('ЭНТ ПОДНИМАЕТ ЛЕСНЫХ САЖЕНЦЕВ', 'bad');
+  }
+  if (H.cool(b, 'creepers', 13)) {
+    H.summon(b, b.phase > 1 ? 2 : 1, 'creeper');
   }
 
-  if (d < 18 && H.cool(b, 'fist', 5)) {
+  // Удар по земле: сильное отбрасывание и подброс.
+  if (d < 18 && H.cool(b, 'slam', b.phase > 1 ? 4.4 : 6.2)) {
     const pt = { x: p.pos.x, z: p.pos.z };
-    MB.Effects.telegraphCircle(pt, 7, 1.1, '#5a4a2a');
+    H.anim(b, 'slam', 1.1);
+    MB.Effects.telegraphCircle(pt, 12, 1.1, '#5a4a2a');
+    MB.UI.toast('ЭНТ БЬЁТ ПО ЗЕМЛЕ — ОТБРОС!', 'bad');
     H.delayed(b, 1.1, function () {
-      MB.Effects.burst(new BABYLON.Vector3(pt.x, 0.7, pt.z), '#5a4a2a', 1.8);
-      MB.Effects.shake(0.8);
-      if (!p.dead && MB.Utils.dist2D(pt, p.pos) < 7.5) {
-        p.takeDamage(24, 'fist', { minHearts: 3 });
-        H.launchPlayer(b, 13);
+      MB.Effects.burst(new BABYLON.Vector3(pt.x, 0.7, pt.z), '#5a4a2a', 2.0);
+      MB.Effects.shake(1.0);
+      if (!p.dead && MB.Utils.dist2D(pt, p.pos) < 12.5) {
+        p.takeDamage(24, 'fist', { minHearts: 2 });
+        if (p.knockback) {
+          const kx = p.pos.x - b.root.position.x;
+          const kz = p.pos.z - b.root.position.z;
+          const kl = Math.hypot(kx, kz) || 1;
+          p.knockback(kx / kl, kz / kl, 22);
+        }
+        if (p.launch) p.launch(9);
+        MB.UI.toast('УДАР ПО ЗЕМЛЕ ПОДБРАСЫВАЕТ!', 'bad');
       }
     });
   }
@@ -621,6 +739,37 @@ MB.BossAI.behaviors.leviathan = function (b, p, dt, H) {
       z: p.pos.z + MB.Utils.rand(-4, 4)
     }, 12, 3.4, 11);
     MB.Effects.waterRing({ x: b.root.position.x, z: p.pos.z }, 12, 1.0, '#4dc9ff');
+  }
+
+  // --- Breach_Slam: выпрыгивает из воды и обрушивается на платформу ---
+  if (H.cool(b, 'breach', b.phase > 1 ? 7 : 9)) {
+    const target = { x: p.pos.x, z: p.pos.z };
+    MB.Effects.telegraphCircle(target, 9, 1.0, '#4dc9ff');
+    MB.UI.toast('ЛЕВИАФАН ВЫПРЫГИВАЕТ ИЗ ВОДЫ!', 'bad');
+    H.anim(b, 'bite', 1.2);
+    H.delayed(b, 1.0, function () {
+      H.lunge(b, target, 0.45, 7);
+      H.delayed(b, 0.55, function () {
+        H.shockwave(b, 10, 24, '#4dc9ff', { minHearts: 2 });
+        MB.Effects.waterRing(target, 12, 1.0, '#8ef0ff');
+        if (!p.dead && MB.Utils.dist2D(target, p.pos) < 10) {
+          if (p.knockback) p.knockback(0, 1, 16);
+          if (p.applySlow) p.applySlow(2, 0.55);
+        }
+      });
+    });
+  }
+
+  // --- Мощный укус вблизи ---
+  if (d < 15 && H.cool(b, 'bite', b.phase > 1 ? 4 : 6)) {
+    MB.Effects.telegraphCircle({ x: p.pos.x, z: p.pos.z }, 6, 0.6, '#ff3b3b');
+    H.windup(b, 'bite', 0.7, function () {
+      if (!p.dead && MB.Utils.dist2D(b.root.position, p.pos) < 16) {
+        p.takeDamage(30, 'leviathan-bite', { minHearts: 3 });
+        if (p.knockback) p.knockback(0, 1, 14);
+        MB.UI.toast('УКУС ЛЕВИАФАНА!', 'bad');
+      }
+    });
   }
 
   if (H.cool(b, 'water', 4.2)) {
@@ -973,6 +1122,14 @@ MB.BossAI.behaviors.ice_knight = function (b, p, dt, H) {
         }
       });
     });
+  }
+
+  // --- Ice_Field: замедляющие ледяные зоны на полу ---
+  if (H.cool(b, 'iceField', b.phase > 1 ? 6 : 8)) {
+    H.slowZone(b, {
+      x: p.pos.x + MB.Utils.rand(-5, 5),
+      z: p.pos.z + MB.Utils.rand(-5, 5)
+    }, 5.0, 6, 3, '#8ef0ff', 'freeze');
   }
 
   // --- Cleave_Swing: широкий удар ледяным клинком ---

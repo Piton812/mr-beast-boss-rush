@@ -22,7 +22,7 @@ MB.Game = {
   currentBossId: null,
   arrows: [],
   records: { best: 0, total: 0, runs: 0, kills: 0 },
-  profile: { wallet: 0, collection: [], loadout: { sword: null, armor: null, quiver: null, robot: null }, spent: 0 },
+  profile: { wallet: 0, collection: [], loadout: { sword: null, armor: null, quiver: null, robot: null }, spent: 0, team: [] },
   admin: { speed: 1, damage: 1, bossDamage: 1, potions: 5, autoPotions: false, flight: false },
   adminMaxMultiplier: 1000000000,
   adminOwner: false,
@@ -105,6 +105,7 @@ MB.Game = {
         const id = params.get('boss');
         if (MB.Data.bosses[id]) {
           self.run = MB.Rules.createRun();
+          self.run.team = (self.profile.team || []).slice();
           self.startBoss(id);
           if (params.get('skipintro') === '1') {
             setTimeout(function () {
@@ -127,6 +128,7 @@ MB.Game = {
         }
       } else if (params.get('hub') === '1') {
         self.run = MB.Rules.createRun();
+        self.run.team = (self.profile.team || []).slice();
         const startFloor = parseInt(params.get('floor') || '1', 10) || 1;
         self.run.floor = Math.max(1, Math.min(MB.Rules.floorCount(), startFloor));
         self.run.cleared = MB.Data.story.slice();
@@ -293,7 +295,8 @@ MB.Game = {
       onAdminReset: function () { self.resetAdmin(); },
       onAdminCaseReset: function () { self.resetCaseChances(); },
       onAdminAddMoney: function (amount) { self.adminAddMoney(amount); },
-      onAdminEquipBest: function () { self.adminEquipBest(); }
+      onAdminEquipBest: function () { self.adminEquipBest(); },
+      onTeamBuy: function (id) { self.hireTeam(id); }
     });
   },
 
@@ -332,7 +335,8 @@ MB.Game = {
   loadProfile() {
     const fallback = {
       wallet: 0, collection: [], counts: {},
-      loadout: { sword: null, armor: null, quiver: null, robot: null }, spent: 0, sold: 0
+      loadout: { sword: null, armor: null, quiver: null, robot: null }, spent: 0, sold: 0,
+      team: []
     };
     try {
       const raw = localStorage.getItem(MB.Config.save.profile);
@@ -353,9 +357,11 @@ MB.Game = {
           robot: MB.Items.byId(loadout.robot) ? loadout.robot : null
         },
         spent: Math.max(0, parseInt(data.spent, 10) || 0),
-        sold: Math.max(0, parseInt(data.sold, 10) || 0)
+        sold: Math.max(0, parseInt(data.sold, 10) || 0),
+        team: Array.isArray(data.team) ? data.team.slice() : []
       };
       MB.Items.ensureProfile(this.profile);
+      if (MB.Team) MB.Team.ensureProfile(this.profile);
     } catch (e) {
       this.profile = fallback;
     }
@@ -546,6 +552,27 @@ MB.Game = {
     MB.UI.toast('Шансы кейсов сброшены', 'info');
   },
 
+  hireTeam(id) {
+    if (this.state !== 'menu') return;
+    if (!MB.Team) return;
+    const result = MB.Team.hire(this.profile, id);
+    if (!result.ok) {
+      if (result.reason === 'money') {
+        MB.UI.toast('Не хватает ' + MB.Utils.formatMoney(result.missing || 0), 'bad');
+      } else if (result.reason === 'owned') {
+        MB.UI.toast(result.member.name + ' уже в команде', 'info');
+      } else {
+        MB.UI.toast('Не удалось нанять бойца', 'warn');
+      }
+      return;
+    }
+    this.persistProfile();
+    MB.UI.setProfile(this.profile);
+    MB.UI.updateMenu(this.profile);
+    MB.UI.toast('НАНЯТ: ' + result.member.name + ' · ' + result.member.passive, 'good');
+    MB.Audio.sfx('cash');
+  },
+
   adminAddMoney(amount) {
     const add = Math.floor(Number(amount));
     if (!isFinite(add) || add <= 0) {
@@ -618,6 +645,7 @@ MB.Game = {
     this.run = MB.Rules.createRun();
     this.run.startedAt = Date.now();
     this.run.saved = false;
+    this.run.team = (this.profile.team || []).slice();
     this.godMode = false;
     this.arrows.forEach(function (a) { a.mesh.dispose(); });
     this.arrows = [];
@@ -644,6 +672,7 @@ MB.Game = {
       return;
     }
     if (!this.run) this.run = MB.Rules.createRun();
+    this.run.team = (this.profile.team || this.run.team || []).slice();
     this.setState('transition');
     this.hubInventoryOpen = false;
     MB.UI.setHubInventoryVisible(false);
@@ -688,6 +717,7 @@ MB.Game = {
     MB.Player.reset(this.arena.spawn);
     MB.Cases.applyLoadout(MB.Player, this.profile);
     this.applyAdminToPlayer();
+    if (MB.Team) MB.Team.applyToPlayer(MB.Player, this.profile);
     MB.Player.applyBossRules(def);
     // Помощники и роботы доступны только на первом этаже.
     if ((this.run.floor || 1) !== 1) MB.Player.forceNoRobot();
@@ -1072,7 +1102,8 @@ MB.Game = {
           // только стрелы, не глотаем стрелу о «корпус» — даём ей долететь.
           const waitingParts = boss.hasAliveArrowParts && boss.hasAliveArrowParts();
           if (!waitingParts) {
-            boss.takeDamage(a.damage, 'arrow', a.mesh.position.clone());
+            boss.takeDamage(a.damage, a.effect === 'fire' ? 'fire-arrow' : 'arrow',
+              a.mesh.position.clone());
             if (a.effect === 'fire' && boss.applyBurn) boss.applyBurn(4, a.burn || 4);
             MB.Effects.spark(a.mesh.position, '#d8f4ff', 6, 4);
             MB.Audio.sfx('hit');
@@ -1138,8 +1169,9 @@ MB.Game = {
     if (dist <= attack.range + boss.radius && inArc && vertical) {
       const px = origin.x + attack.dir.x * Math.min(dist, attack.range);
       const pz = origin.z + attack.dir.z * Math.min(dist, attack.range);
-      const dealt = boss.takeDamage(attack.damage, 'melee', new BABYLON.Vector3(px, origin.y + 1.1, pz));
       const weapon = MB.Player.activeSword ? MB.Player.activeSword() : MB.Player.swordItem;
+      const hitKind = weapon && weapon.effect === 'fire' ? 'fire-melee' : 'melee';
+      const dealt = boss.takeDamage(attack.damage, hitKind, new BABYLON.Vector3(px, origin.y + 1.1, pz));
       if (weapon && boss.alive) {
         if (weapon.effect === 'fire') boss.applyBurn(4, 4);
         else if (weapon.effect === 'lifesteal') {
@@ -1288,11 +1320,16 @@ MB.Game = {
     MB.Effects.spark(shot.origin, kind === 'lightning' ? '#dfe8ff' : '#d8f4ff', 4, 2);
   },
 
+  teamRareDropMultiplier() {
+    return MB.Team ? MB.Team.rareDropMultiplier(this.profile) : 1;
+  },
+
   rollBossDrop(bossId, force, forcedItem) {
     const def = (MB.Data.bossDrops || {})[bossId];
     if (!def || !def.item) return null;
     const roll = Math.random();
-    if (!force && roll >= def.chance) return null;
+    const chance = Math.min(1, (def.chance || 0) * this.teamRareDropMultiplier());
+    if (!force && roll >= chance) return null;
     const item = forcedItem || def.item;
     const duplicate = MB.Items.owned(this.profile, item.id);
     const granted = MB.Items.grant(this.profile, item, false);
@@ -1311,12 +1348,17 @@ MB.Game = {
         if (forced) chosen = { item: forced, weight: 1 };
       }
       if (!chosen) {
+        const rareMul = this.teamRareDropMultiplier();
+        const weightOf = function (entry) {
+          const base = Math.max(0.0001, entry.weight || 1);
+          return base * (MB.Team && MB.Team.isRare(entry.item) ? rareMul : 1);
+        };
         const total = generated.pool.reduce(function (sum, entry) {
-          return sum + Math.max(0.0001, entry.weight || 1);
+          return sum + weightOf(entry);
         }, 0);
         let roll = Math.random() * total;
         for (let i = 0; i < generated.pool.length; i += 1) {
-          roll -= Math.max(0.0001, generated.pool[i].weight || 1);
+          roll -= weightOf(generated.pool[i]);
           if (roll < 0) { chosen = generated.pool[i]; break; }
         }
         if (!chosen) chosen = generated.pool[generated.pool.length - 1];
@@ -1348,12 +1390,18 @@ MB.Game = {
       chosen = pool.filter(function (entry) { return entry.itemId === forcedItemId; })[0] || null;
     }
     if (!chosen) {
+      const rareMul = this.teamRareDropMultiplier();
+      const weightOf = function (entry) {
+        const item = MB.Items.byId(entry.itemId);
+        const base = Math.max(0.0001, entry.weight || entry.chance || 1);
+        return base * (MB.Team && MB.Team.isRare(item) ? rareMul : 1);
+      };
       const total = pool.reduce(function (sum, entry) {
-        return sum + Math.max(0.0001, entry.weight || entry.chance || 1);
+        return sum + weightOf(entry);
       }, 0);
       let roll = Math.random() * total;
       for (let i = 0; i < pool.length; i += 1) {
-        roll -= Math.max(0.0001, pool[i].weight || pool[i].chance || 1);
+        roll -= weightOf(pool[i]);
         if (roll < 0) { chosen = pool[i]; break; }
       }
       if (!chosen) chosen = pool[pool.length - 1];
