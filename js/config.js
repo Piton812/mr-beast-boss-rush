@@ -1,0 +1,129 @@
+/* ============================================================================
+   config.js — настройки и баланс «MR BEAST: БОСС-РАШ».
+   Все числа, которые хочется крутить, живут здесь.
+   ========================================================================== */
+window.MB = window.MB || {};
+
+MB.Config = {
+  version: '1.0.0',
+  title: 'MR BEAST: БОСС-РАШ',
+  subtitle: 'ЧЕЛЛЕНДЖ МИСТЕРА БИСТА',
+  adminPassword: '17092014',
+  adminOwnerHash: '79b74d540120c31048588047b4f189fe87c64c2a117095d9715a21aa719d9ac2',
+
+  // ---------- Экономика челленджа ----------
+  reward: 10000,          // долларов за каждого побеждённого босса
+  attempts: 1,            // попыток на весь забег
+  maxAttempts: 1,         // дополнительных попыток нет
+  hitsToDie: 10,          // сколько «сердец» у игрока (для HUD)
+
+  // ---------- Игрок ----------
+  player: {
+    maxHp: 100,
+    radius: 0.42,
+    height: 1.8,
+    eye: 1.62,
+
+    speed: 9,
+    hubSpeed: 6,
+    accel: 52,
+    jump: 9,
+    gravity: 23,
+
+    sword: { damage: 40, range: 6.5, arc: 1.3, cooldown: 0.45, knock: 1.2 },
+    bow: { minDamage: 18, maxDamage: 55, chargeTime: 0.8, cooldown: 0.5, speed: 55 },
+    dash: { speed: 24, duration: 0.22, cooldown: 1.5, iframes: 0.3 },
+    shield: { slow: 0.45, reduce: 0.75 },
+    potion: { count: 5, heal: 100, full: true, cooldown: 1.1 },
+    invulnAfterHit: 0.6,
+
+    // ---------- Вода: плавание, ныряние и кислород ----------
+    water: {
+      floatLevel: 1.0,      // тело погружено на столько ниже поверхности
+      swimSpeed: 5.5,       // скорость всплытия и погружения
+      moveScale: 0.65,      // горизонтальная скорость в воде
+      buoyancy: 2.2,        // мягкое возвращение к ватерлинии
+      oxygenMax: 100,
+      oxygenDrain: 2.5,     // ≈40 секунд под водой
+      oxygenRefill: 12,     // восстановление на поверхности
+      oxygenDamage: 7,      // урон в секунду при нуле кислорода
+      seabed: -11           // глубина дна вокруг острова
+    }
+  },
+
+  // ---------- Боссы ----------
+  boss: {
+    phase2: 0.5,            // доля HP, на которой включается вторая фаза
+    enrage: 0.2,            // доля HP, на которой босс впадает в ярость
+    introTime: 2.4,         // секунд на карточку босса
+    startDelay: 0.8,        // пауза перед первой атакой после интро
+    minionLimit: 8,
+    speedScale: 0.2,        // все боссы двигаются в 5 раз медленнее
+    attackRateScale: 2.0,   // атаки реже (в 2 раза), чтобы бой не был пассивным
+    zoneTick: 0.35          // как часто зоны урона (молнии, огонь, корни) бьют игрока
+  },
+
+  // ---------- Мир ----------
+  arena: {
+    half: 40,               // базовый размер, если у арены не указан свой
+    wall: 2.0,
+    hubHalf: 29,
+    spawnOffset: 0.55
+  },
+
+  // ---------- Камера ----------
+  camera: {
+    fov: 1.2,
+    minZ: 0.05,
+    maxZ: 1400,
+    sensitivity: 0.0022,
+    minPitch: -1.25,
+    maxPitch: 1.25,
+    thirdDistance: 6.5,
+    thirdHeight: 3.2
+  },
+
+  // ---------- Музыка ----------
+  music: {
+    enabled: true,
+    volume: 0.45,
+    // Положи трек в audio/mdk-fingerdash-remix.mp3 либо измени путь здесь.
+    track: 'audio/mdk-fingerdash-remix.mp3'
+  },
+
+  // ---------- Качество графики ----------
+  quality: {
+    shadows: true,
+    shadowSize: 1024,
+    glow: true,
+    fog: true,
+    maxPixelRatio: 1,
+    lowFps: 30,
+    safeMode: false
+  },
+
+  // ---------- Сенсорное управление (телефон) ----------
+  touch: {
+    lookScale: 2.2,      // множитель свайпа для обзора
+    deadzone: 0.18       // мёртвая зона джойстика
+  },
+
+  // ---------- Ключи localStorage ----------
+  save: {
+    best: 'mb_best_cash',
+    total: 'mb_total_earned',
+    runs: 'mb_runs',
+    kills: 'mb_kills',
+    settings: 'mb_settings',
+    profile: 'mb_profile'
+  },
+
+  // ---------- Палитра интерфейса ----------
+  colors: {
+    gold: '#ffd400',
+    red: '#e8262a',
+    green: '#3ddc84',
+    money: '#8ef0a1',
+    ink: '#0b0d12'
+  }
+};

@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d12">
+  <meta name="description" content="MR BEAST: БОСС-РАШ — 3D-челлендж по мотивам Minecraft: $10 000 за каждого босса.">
+  <title>MR BEAST: БОСС-РАШ — $10 000 за босса</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <canvas id="game" aria-label="Игровое поле"></canvas>
+
+  <div id="loading" class="loading">
+    <div class="loading-box">
+      <span class="loading-dollar">$</span>
+      <b>MR BEAST: БОСС-РАШ</b>
+      <span id="loading-text">ЗАГРУЗКА АРЕНЫ…</span>
+    </div>
+  </div>
+
+  <div id="boot-error" class="boot-error" hidden></div>
+
+  <div id="ui">
+    <!-- ===================== HUD ===================== -->
+    <div id="hud" class="screen hud">
+      <div class="hud-top">
+        <div class="hud-money-box">
+          <span class="hud-label">НА КОНУ</span>
+          <b id="hud-money">$0</b>
+        </div>
+        <div class="hud-timer-box"><span id="hud-timer">0:00</span></div>
+        <div class="hud-attempts-box"><span id="hud-attempts">ПОПЫТКА: 1</span></div>
+      </div>
+
+      <div id="allies-hud" class="allies-hud"></div>
+
+      <div id="boss-bar" class="boss-bar is-hidden">
+        <div class="boss-title">
+          <span id="boss-name">БОСС</span>
+          <span id="boss-reward">$10 000</span>
+        </div>
+        <div class="boss-track">
+          <div id="boss-fill"></div>
+          <span id="boss-hp">0 / 0</span>
+        </div>
+        <div id="boss-phase" class="boss-phase"></div>
+      </div>
+
+      <div class="hud-bottom">
+        <div id="hearts" class="hearts" aria-label="Здоровье"></div>
+        <div id="oxygen" class="oxygen is-hidden" aria-label="Кислород">
+          <span class="oxygen-label">КИСЛОРОД</span>
+          <div class="oxygen-track"><div id="oxygen-fill"></div></div>
+        </div>
+        <div class="hud-abilities">
+          <span id="weapon-state">1 МЕЧ · 2 ЛУК · ∞</span>
+          <span id="gear-state">МЕЧ: СТАЛЬНОЙ · БРОНЯ: НЕТ</span>
+          <span id="robot-state" class="robot-state is-hidden">
+            <span id="robot-label">🤖 R — ПОЛЁТ</span>
+            <span class="robot-bar"><i id="robot-fill"></i></span>
+          </span>
+          <span id="ult-state" class="is-hidden">V УЛЬТА: —</span>
+          <span id="guard-state" class="is-hidden">ИГНОР: 0</span>
+          <span id="burn-state" class="is-hidden">ГОРИШЬ: 0.0</span>
+          <span id="bleed-state" class="is-hidden">КРОВОТЕЧЕНИЕ: 0.0</span>
+          <span id="poison-state" class="is-hidden">ЯД: 0.0</span>
+          <span id="wither-state" class="is-hidden">ИССУШЕНИЕ: 0.0</span>
+          <span id="blind-state" class="is-hidden">СЛЕПОТА: 0.0</span>
+          <span id="freeze-state" class="is-hidden">ЗАМОРОЗКА: 0.0</span>
+          <span id="potions">🧪 5</span>
+          <span id="dash-state">РЫВОК: ГОТОВ</span>
+          <span id="bow-state">ЛУК: ГОТОВ</span>
+        </div>
+        <div id="hud-hint">
+          WASD — движение · 1/2 — меч/лук · ЛКМ — атака · ПКМ/Shift — рывок · Space — прыжок ·
+          Ctrl — щит · V — ульта · R — полёт · B — баллон ·
+          F — лазер · T — вид · E — зелье · Esc — пауза
+        </div>
+      </div>
+
+      <div id="prompt" class="prompt is-hidden"></div>
+      <button type="button" id="btn-hub-inventory" class="btn btn-ghost hub-inventory-btn is-hidden">
+        ИНВЕНТАРЬ
+      </button>
+      <div id="crosshair" class="crosshair is-hidden"></div>
+
+      <!-- Эффекты экрана: слепота (чернила/тьма) и заморозка -->
+      <div id="blind-veil" class="fx-overlay" aria-hidden="true"></div>
+      <div id="frost-vignette" class="fx-overlay" aria-hidden="true"></div>
+    </div>
+
+    <!-- ===================== МЕНЮ ===================== -->
+    <section id="screen-menu" class="screen is-active" aria-labelledby="menu-title">
+      <div class="menu-wrap">
+        <div class="logo">
+          <span class="logo-mr">MR BEAST</span>
+          <span id="menu-title" class="logo-title">БОСС-РАШ</span>
+        </div>
+        <p class="tagline">ЧЕЛЛЕНДЖ: $10 000 ЗА КАЖДОГО БОССА</p>
+        <p class="lead">
+          Победи дракона, Левиафана и семь порталов. Затем откроется
+          второй этаж Карла: Дёрновая армия и Ба-робот. Максимум — $120 000.
+        </p>
+
+        <button type="button" id="btn-start" class="btn btn-primary btn-big">ПРИНЯТЬ ВЫЗОВ</button>
+
+        <div class="records" aria-label="Рекорды">
+          <div class="record"><span>РЕКОРД ЗАБЕГА</span><b id="menu-best">$0</b></div>
+          <div class="record"><span>ВСЕГО ЗАБРАНО</span><b id="menu-total">$0</b></div>
+          <div class="record"><span>ЗАБЕГОВ</span><b id="menu-runs">0</b></div>
+          <div class="record record-wallet"><span>КОШЕЛЁК</span><b id="menu-wallet">$0</b></div>
+        </div>
+
+        <div class="cases-head">
+          <span>КЕЙСЫ ЗА ЗАБРАННЫЕ ДЕНЬГИ</span>
+          <small>Предметы сохраняются навсегда и применяются в следующих забегах.</small>
+        </div>
+        <div id="menu-cases" class="case-grid"></div>
+        <button type="button" id="btn-inventory" class="btn btn-ghost btn-inventory">
+          ИНВЕНТАРЬ
+        </button>
+
+        <div class="menu-columns">
+          <div class="panel">
+            <h3>КАК ИГРАТЬ</h3>
+            <ul class="rules">
+              <li>Сюжетный босс — Огненный дракон.</li>
+              <li>Дальше хаб из 7 порталов: порядок любой.</li>
+              <li>После всех 10 боссов открывается второй этаж Карла.</li>
+              <li>На этаже Карла: 100 дёрнов и Ба-робот; дальше — COMING SOON.</li>
+              <li>В главном меню — кейсы за забранные деньги.</li>
+              <li>Кнопка «Забрать деньги и уйти» доступна всегда.</li>
+              <li>Одна попытка на забег. Смерть сразу сжигает деньги на кону.</li>
+              <li>Безупречный бой больше не даёт дополнительных попыток.</li>
+            </ul>
+          </div>
+          <div class="panel">
+            <h3>НАСТРОЙКИ</h3>
+            <label class="opt">
+              <span>Чувствительность мыши: <b id="sens-value">1.0</b></span>
+              <input type="range" id="opt-sens" min="0.3" max="2.5" step="0.1" value="1">
+            </label>
+            <label class="opt opt-check"><input type="checkbox" id="opt-invert"> Инверсия по вертикали</label>
+            <label class="opt opt-check"><input type="checkbox" id="opt-music" checked> Музыка</label>
+            <label class="opt">
+              <span>Качество графики</span>
+              <select id="opt-quality">
+                <option value="normal">Обычное (тени, свечение)</option>
+                <option value="safe">Быстрое (без теней)</option>
+              </select>
+            </label>
+            <label class="opt opt-check"><input type="checkbox" id="opt-mute"> Без звука</label>
+            <button type="button" id="btn-admin" class="btn btn-ghost btn-admin is-hidden">АДМИН-ПАНЕЛЬ</button>
+          </div>
+        </div>
+
+        <p class="legal">
+          Фан-игра по мотивам челленджей MrBeast. Вся графика создана кодом,
+          внешние модели и текстуры не используются.
+        </p>
+      </div>
+    </section>
+
+    <!-- ===================== ИНТРО БОССА ===================== -->
+    <section id="screen-intro" class="screen">
+      <div class="intro-card">
+        <p id="intro-index" class="eyebrow">БОСС 1 / 10</p>
+        <h2 id="intro-name">БОСС</h2>
+        <p id="intro-diff" class="stars">★☆☆☆☆</p>
+        <div class="prize-line"><span id="intro-reward">$10 000</span><small>за победу</small></div>
+        <p id="intro-desc" class="intro-desc"></p>
+        <p id="intro-arena" class="intro-arena">АРЕНА</p>
+        <p id="intro-go" class="intro-go">ПОЕХАЛИ!</p>
+      </div>
+    </section>
+
+    <!-- ===================== ПОБЕДА ===================== -->
+    <section id="screen-victory" class="screen">
+      <div class="card result-card">
+        <p class="eyebrow">ПОБЕДА</p>
+        <h2 id="victory-title">БОСС ПОВЕРЖЕН</h2>
+        <div id="victory-amount" class="big-money">+$10 000</div>
+        <div id="victory-flawless" class="stamp is-hidden">БЕЗУПРЕЧНО</div>
+        <div id="victory-drop" class="victory-drop is-hidden">
+          <small>ДРОП С БОССА</small>
+          <b id="victory-drop-name"></b>
+          <span id="victory-drop-rarity"></span>
+          <span id="victory-drop-stat"></span>
+          <div id="victory-drop-list" class="victory-drop-list"></div>
+        </div>
+        <p id="victory-total" class="sub-line">НА КОНУ: $0</p>
+        <p id="victory-note" class="note"></p>
+        <button type="button" id="btn-victory-next" class="btn btn-primary">ДАЛЬШЕ →</button>
+        <p class="hint">Enter — продолжить</p>
+      </div>
+    </section>
+
+    <!-- ===================== ХАБ ПОРТАЛОВ ===================== -->
+    <section id="screen-hub" class="screen">
+      <div class="hub-wrap">
+        <div class="hub-head">
+          <p class="eyebrow">ХАБ ПОРТАЛОВ</p>
+          <h2>ВЫБЕРИ БОССА</h2>
+          <div class="hub-money"><span>НА КОНУ</span><b id="hub-money">$0</b></div>
+          <p id="hub-cleared" class="sub-line">ПОРТАЛОВ ПРОЙДЕНО: 0 / 7</p>
+          <p id="hub-best" class="sub-line muted">РЕКОРД: $0</p>
+        </div>
+        <div id="hub-portals" class="portal-grid"></div>
+        <button type="button" id="btn-cashout" class="btn btn-cashout">
+          ЗАБРАТЬ <span id="cashout-band">$0</span> И УЙТИ
+        </button>
+        <p class="cashout-hint">
+          Кнопка доступна всегда. Деньги фиксируются только после подтверждения —
+          если погибнешь, они сгорят.
+        </p>
+      </div>
+    </section>
+
+    <!-- ===================== ПАУЗА ===================== -->
+    <section id="screen-pause" class="screen">
+      <div class="card small-card">
+        <p class="eyebrow">ПАУЗА</p>
+        <h2>БОЙ ПРИОСТАНОВЛЕН</h2>
+        <p class="note">Esc — продолжить</p>
+        <div class="actions">
+          <button type="button" id="btn-resume" class="btn btn-primary">ПРОДОЛЖИТЬ</button>
+          <button type="button" id="btn-pause-menu" class="btn btn-ghost">СДАТЬСЯ И В МЕНЮ</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== СМЕРТЬ ===================== -->
+    <section id="screen-dead" class="screen">
+      <div class="card small-card">
+        <p class="eyebrow">НЕУДАЧА</p>
+        <h2 id="dead-title">ТЫ ПОГИБ</h2>
+        <p id="dead-text" class="note"></p>
+        <p id="dead-money" class="big-money small"></p>
+        <div class="actions">
+          <button type="button" id="btn-dead-menu" class="btn btn-ghost">В МЕНЮ</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== ФИНАЛ ===================== -->
+    <section id="screen-final" class="screen">
+      <div class="card final-card">
+        <p class="eyebrow">КОНТРАКТ ЗАКРЫТ</p>
+        <h2 id="final-title">ДЕНЬГИ ЗАБРАНЫ</h2>
+        <div id="final-amount" class="big-money">$0</div>
+        <div id="final-rank" class="rank">МЕЧТАТЕЛЬ</div>
+        <p id="final-note" class="note"></p>
+        <p id="final-stats" class="stats-line"></p>
+        <div class="actions">
+          <button type="button" id="btn-again" class="btn btn-primary">НОВЫЙ ЗАБЕГ</button>
+          <button type="button" id="btn-final-menu" class="btn btn-ghost">В МЕНЮ</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== КАССА ===================== -->
+    <section id="screen-cashout" class="screen modal">
+      <div class="card small-card">
+        <p class="eyebrow">СДЕЛКА</p>
+        <h2>ЗАБРАТЬ ДЕНЬГИ?</h2>
+        <div id="cashout-amount" class="big-money">$0</div>
+        <p id="cashout-left" class="note"></p>
+        <div class="actions">
+          <button type="button" id="btn-cashout-yes" class="btn btn-primary">ДА, ЗАБРАТЬ</button>
+          <button type="button" id="btn-cashout-no" class="btn btn-ghost">ОСТАТЬСЯ</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== КЕЙС ===================== -->
+    <section id="screen-case" class="screen modal">
+      <div class="card case-modal">
+        <p class="eyebrow">КЕЙС</p>
+        <h2 id="case-title">КЕЙС</h2>
+        <p id="case-desc" class="note"></p>
+        <div id="case-cost" class="big-money small">$0</div>
+        <div id="case-drops" class="case-drops"></div>
+        <div id="case-result" class="case-result is-hidden">
+          <div id="case-result-card" class="case-result-card">
+            <span id="case-result-rarity" class="case-result-rarity"></span>
+            <b id="case-result-name" class="case-result-name"></b>
+            <span id="case-result-stat" class="case-result-stat"></span>
+            <span id="case-result-chance" class="case-result-chance"></span>
+            <p id="case-result-desc" class="case-result-desc"></p>
+            <em id="case-result-note" class="case-result-note"></em>
+            <small id="case-result-money" class="case-result-money"></small>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" id="btn-case-open" class="btn btn-primary">ОТКРЫТЬ</button>
+          <button type="button" id="btn-case-close" class="btn btn-ghost">ЗАКРЫТЬ</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== ИНВЕНТАРЬ ===================== -->
+    <section id="screen-inventory" class="screen modal">
+      <div class="card inventory-modal">
+        <p class="eyebrow">ПОСТОЯННОЕ СНАРЯЖЕНИЕ</p>
+        <h2>ИНВЕНТАРЬ</h2>
+        <div id="inventory-slots" class="inventory-slots"></div>
+        <div id="inventory-list" class="inventory-list"></div>
+        <div class="actions">
+          <button type="button" id="btn-equip-best" class="btn btn-primary">ЭКИПИРОВАТЬ ЛУЧШЕЕ</button>
+          <button type="button" id="btn-inventory-close" class="btn btn-ghost">ЗАКРЫТЬ</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== АДМИН-ПАНЕЛЬ ===================== -->
+    <section id="screen-admin" class="screen modal">
+      <div class="card admin-modal">
+        <p class="eyebrow">СЛУЖЕБНЫЙ ДОСТУП</p>
+        <h2>АДМИН-ПАНЕЛЬ</h2>
+        <div id="admin-login">
+          <label class="opt"><span>Пароль</span>
+            <input type="password" id="admin-password" autocomplete="off" inputmode="numeric">
+          </label>
+          <p id="admin-error" class="note admin-error"></p>
+          <div class="actions">
+            <button type="button" id="btn-admin-login" class="btn btn-primary">ВОЙТИ</button>
+            <button type="button" id="btn-admin-close" class="btn btn-ghost">ЗАКРЫТЬ</button>
+          </div>
+        </div>
+        <div id="admin-controls" class="is-hidden">
+          <div class="admin-grid">
+            <label class="opt"><span>Скорость игрока</span>
+              <input type="number" id="admin-speed" min="0.5" max="5" step="0.1" value="1">
+            </label>
+            <label class="opt"><span>Урон игрока</span>
+              <div class="admin-inline">
+                <input type="number" id="admin-damage" min="0.5" max="1000000000" step="0.1" value="1">
+                <button type="button" id="btn-admin-damage-max" class="btn btn-ghost admin-mini" title="Максимальный урон">∞</button>
+              </div>
+            </label>
+            <label class="opt"><span>Урон боссов</span>
+              <div class="admin-inline">
+                <input type="number" id="admin-boss-damage" min="0" max="1000000000" step="0.1" value="1">
+                <button type="button" id="btn-admin-boss-damage-max" class="btn btn-ghost admin-mini" title="Максимальный урон">∞</button>
+              </div>
+            </label>
+            <label class="opt"><span>Зелья</span>
+              <input type="number" id="admin-potions" min="0" max="99" step="1" value="5">
+            </label>
+          </div>
+          <div class="admin-toggles">
+            <label class="opt opt-check"><input type="checkbox" id="admin-auto-potions"> Авто-зелья</label>
+            <label class="opt opt-check"><input type="checkbox" id="admin-flight"> Полёт</label>
+          </div>
+          <div class="admin-money-row">
+            <label class="opt"><span>Добавить деньги в кошелёк</span>
+              <input type="number" id="admin-money-amount" min="1" max="1000000000" step="1000" value="10000">
+            </label>
+            <button type="button" id="btn-admin-money" class="btn btn-primary">ДОБАВИТЬ ДЕНЬГИ</button>
+          </div>
+          <div class="admin-gear">
+            <label class="opt"><span>Меч</span>
+              <input type="search" id="admin-sword-search" class="admin-search" placeholder="Поиск по оружию" autocomplete="off">
+              <select id="admin-sword"></select>
+            </label>
+            <label class="opt"><span>Колчан</span>
+              <input type="search" id="admin-quiver-search" class="admin-search" placeholder="Поиск по колчанам" autocomplete="off">
+              <select id="admin-quiver"></select>
+            </label>
+            <label class="opt"><span>Броня</span>
+              <input type="search" id="admin-armor-search" class="admin-search" placeholder="Поиск по броне" autocomplete="off">
+              <select id="admin-armor"></select>
+            </label>
+            <label class="opt"><span>Робот</span>
+              <input type="search" id="admin-robot-search" class="admin-search" placeholder="Поиск по роботам" autocomplete="off">
+              <select id="admin-robot"></select>
+            </label>
+          </div>
+          <div class="actions">
+            <button type="button" id="btn-admin-best" class="btn btn-ghost">ЭКИПИРОВАТЬ ЛУЧШЕЕ</button>
+            <button type="button" id="btn-admin-apply" class="btn btn-primary">ПРИМЕНИТЬ</button>
+            <button type="button" id="btn-admin-reset" class="btn btn-ghost">СБРОСИТЬ</button>
+            <button type="button" id="btn-admin-close2" class="btn btn-ghost">ЗАКРЫТЬ</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <div id="darkness" class="darkness"></div>
+  <div id="underwater-tint" class="underwater-tint"></div>
+  <div id="damage-flash" class="damage-flash"></div>
+  <div id="fx" class="fx"></div>
+  <div id="toasts" class="toasts"></div>
+  <pre id="debug" class="debug" hidden></pre>
+
+  <script>
+    // Ранний перехват ошибок: если что-то не загрузилось, покажем это на экране.
+    window.addEventListener('error', function (event) {
+      if (document.documentElement.getAttribute('data-mb-ready') === '1') return;
+      var node = document.getElementById('boot-error');
+      if (node) {
+        node.hidden = false;
+        node.textContent = 'ОШИБКА ЗАПУСКА: ' + (event.message || 'неизвестная ошибка');
+      }
+      document.documentElement.setAttribute('data-mb-error', String(event.message || 'error').slice(0, 200));
+      var loading = document.getElementById('loading');
+      if (loading) loading.classList.add('is-hidden');
+    });
+    setTimeout(function () {
+      if (document.documentElement.getAttribute('data-mb-ready') === '1') return;
+      var loading = document.getElementById('loading');
+      if (loading) loading.classList.add('is-hidden');
+      var node = document.getElementById('boot-error');
+      if (node && node.hidden) {
+        node.hidden = false;
+        node.textContent = 'Игра не запустилась за 10 секунд. Откройте консоль браузера (F12).';
+      }
+    }, 10000);
+  </script>
+
+    <!-- ===================== РЕЖИМ БОЛЕЛЬЩИКА ===================== -->
+    <section id="screen-spectator" class="screen modal">
+      <div class="card spec-wrap">
+        <p class="eyebrow">ТРЕТИЙ ЭТАЖ · ТРИБУНА</p>
+        <h2>ЗА КОГО БОЛЕЕШЬ?</h2>
+        <p id="spec-points" class="note spec-points">ОЧКИ БОЛЕЛЬЩИКА: 0</p>
+        <div id="spec-stake" class="spec-stake"></div>
+        <div class="spec-extra">
+          <button type="button" id="btn-spec-league" class="btn btn-ghost">СЕРИЯ: 3 БОЯ</button>
+          <span class="spec-extra-note">VS — выбрать двух боссов для дуэли</span>
+        </div>
+        <div id="spec-list" class="spec-list"></div>
+        <p id="spec-result-text" class="note"></p>
+        <div class="actions">
+          <button type="button" id="btn-spec-hub" class="btn btn-ghost">ВЕРНУТЬСЯ В ХАБ</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="spectator-hud" class="spectator-hud is-hidden">
+      <div id="spec-side" class="spec-side">ВЫ БОЛЕЕТЕ ЗА: ИГРОКОВ</div>
+      <div class="spec-bar">
+        <span id="spec-boss-label">БОСС</span>
+        <div class="spec-track"><div id="spec-boss-fill" class="spec-fill is-boss"></div></div>
+      </div>
+      <div class="spec-bar">
+        <span id="spec-players-label">ИГРОКИ</span>
+        <div class="spec-track"><div id="spec-players-fill" class="spec-fill is-players"></div></div>
+      </div>
+      <div class="spec-hint">ESC — выйти из режима болельщика</div>
+      <button type="button" id="btn-spec-exit" class="btn btn-ghost spec-exit">ВЫЙТИ</button>
+    </div>
+
+    <div id="elevator-panel" class="elevator-panel is-hidden">
+      <div class="elevator-card">
+        <p class="eyebrow">ЖЕЛЕЗНАЯ КОРОБКА · ТРОС</p>
+        <h2>ВЫБЕРИ ЭТАЖ</h2>
+        <div id="elevator-buttons" class="elevator-buttons"></div>
+        <div class="actions">
+          <button type="button" id="btn-elevator-close" class="btn btn-ghost">ЗАКРЫТЬ</button>
+        </div>
+      </div>
+    </div>
+
+  <!-- ===================== СЕНСОРНОЕ УПРАВЛЕНИЕ ===================== -->
+  <div id="touch-ui" class="touch-ui is-hidden">
+    <div id="touch-look" class="touch-look" aria-label="Обзор"></div>
+
+    <div id="touch-stick" class="touch-stick" aria-label="Движение">
+      <div id="touch-knob" class="touch-knob"></div>
+    </div>
+
+    <div class="touch-actions">
+      <button type="button" id="touch-attack" class="touch-btn touch-btn-big" data-mouse="0">АТАКА</button>
+      <button type="button" id="touch-jump" class="touch-btn" data-code="Space">ПРЫЖОК</button>
+      <button type="button" id="touch-dash" class="touch-btn" data-code="ShiftLeft">РЫВОК</button>
+      <button type="button" id="touch-shield" class="touch-btn" data-code="ControlLeft">ЩИТ</button>
+      <button type="button" id="touch-potion" class="touch-btn" data-code="KeyE" aria-label="Выпить зелье">
+        <b>ЗЕЛЬЕ</b><small id="touch-potion-count">×5</small>
+      </button>
+      <button type="button" id="touch-ult" class="touch-btn" data-code="KeyV" aria-label="Ульта">
+        <b>УЛЬТА</b><small id="touch-ult-state">—</small>
+      </button>
+      <button type="button" id="touch-weapon" class="touch-btn" aria-label="Сменить оружие">
+        <b>ОРУЖИЕ</b><small id="touch-weapon-label">МЕЧ</small>
+      </button>
+      <button type="button" id="touch-robot" class="touch-btn is-hidden" data-code="KeyR">РОБОТ</button>
+    </div>
+
+    <div id="touch-fly" class="touch-fly is-hidden">
+      <button type="button" id="touch-up" class="touch-btn touch-fly-btn" data-code="Space">ВВЕРХ</button>
+      <button type="button" id="touch-down" class="touch-btn touch-fly-btn" data-code="ControlLeft">ВНИЗ</button>
+    </div>
+
+    <div class="touch-top">
+      <button type="button" id="touch-pause" class="touch-btn touch-btn-top">II</button>
+      <button type="button" id="touch-fullscreen" class="touch-btn touch-btn-top">⛶</button>
+    </div>
+
+    <div id="rotate-hint" class="rotate-hint">ПОВЕРНИ ТЕЛЕФОН ГОРИЗОНТАЛЬНО</div>
+  </div>
+
+  <script src="vendor/babylon.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/rules.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/cases.js"></script>
+  <script src="js/items.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/touch.js"></script>
+  <script src="js/models.js"></script>
+  <script src="js/effects.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/allies.js"></script>
+  <script src="js/bossai_core.js"></script>
+  <script src="js/bossai_behaviors.js"></script>
+  <script src="js/spectator.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/game.js"></script></body>
+</html>
