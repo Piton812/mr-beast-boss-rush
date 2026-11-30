@@ -296,7 +296,8 @@ MB.Game = {
       onAdminCaseReset: function () { self.resetCaseChances(); },
       onAdminAddMoney: function (amount) { self.adminAddMoney(amount); },
       onAdminEquipBest: function () { self.adminEquipBest(); },
-      onTeamBuy: function (id) { self.hireTeam(id); }
+      onTeamBuy: function (id) { self.hireTeam(id); },
+      onClassEquip: function (id) { self.equipClass(id); }
     });
   },
 
@@ -604,6 +605,24 @@ MB.Game = {
     this.applyCaseChances();
     MB.UI.setAdmin(this.admin);
     MB.UI.toast('Шансы кейсов сброшены', 'info');
+  },
+
+  // Надеть/снять класс: активным может быть только один.
+  equipClass(id) {
+    if (!MB.Classes || !this.profile) return;
+    const result = MB.Classes.equip(this.profile, id);
+    if (!result.ok) {
+      MB.UI.toast('КЛАСС ЕЩЁ НЕ ОТКРЫТ', 'warn');
+      return;
+    }
+    MB.Classes.applyToPlayer(MB.Player, this.profile);
+    this.persistProfile();
+    MB.UI.setProfile(this.profile);
+    const def = result.equipped ? MB.Classes.def(result.equipped) : null;
+    MB.UI.toast(def
+      ? 'КЛАСС НАДЕТ: ' + def.name.toUpperCase() + ' · ' + def.effect
+      : 'КЛАСС СНЯТ — БОНУСОВ НЕТ', def ? 'good' : 'info');
+    if (MB.UI.setWeapon) MB.UI.setWeapon(MB.Player.weapon);
   },
 
   hireTeam(id) {

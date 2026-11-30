@@ -118,6 +118,8 @@ MB.Classes = {
       observerDone: false,
       veteranCleared: false,
       classes: [],
+      equippedClass: null,
+      classUnequipped: false,
       mythicBoxUsed: false
     };
   },
@@ -148,6 +150,12 @@ MB.Classes = {
       clean.push(id);
     });
     p.classes = clean;
+    // Старые сохранения: класс был «автоматическим» — надеваем последний открытый.
+    if (p.equippedClass === undefined) {
+      p.equippedClass = clean.length ? clean[clean.length - 1] : null;
+    }
+    if (p.equippedClass && clean.indexOf(p.equippedClass) < 0) p.equippedClass = null;
+    p.classUnequipped = !!p.classUnequipped;
     p.mythicBoxUsed = !!p.mythicBoxUsed;
     return profile;
   },
@@ -162,13 +170,37 @@ MB.Classes = {
     return p.classes.indexOf(id) >= 0;
   },
 
-  activeList(profile) {
+  // Надетый класс (ровно один) или null.
+  equipped(profile) {
     const p = this.progressOf(profile);
-    const out = [];
-    this.LIST.forEach(function (def) {
-      if (p.classes.indexOf(def.id) >= 0) out.push(def);
-    });
-    return out;
+    return p.equippedClass ? this.def(p.equippedClass) : null;
+  },
+
+  // Надеть/снять класс. Повторный клик по надетому классу снимает его.
+  equip(profile, id) {
+    if (!profile) return { ok: false, reason: 'profile' };
+    const p = this.progressOf(profile);
+    if (!id) {
+      p.equippedClass = null;
+      p.classUnequipped = true;
+      return { ok: true, equipped: null, removed: true };
+    }
+    if (p.classes.indexOf(id) < 0) {
+      return { ok: false, reason: 'locked', equipped: p.equippedClass || null };
+    }
+    if (p.equippedClass === id) {
+      p.equippedClass = null;
+      p.classUnequipped = true;
+      return { ok: true, equipped: null, removed: true };
+    }
+    p.equippedClass = id;
+    p.classUnequipped = false;
+    return { ok: true, equipped: id };
+  },
+
+  activeList(profile) {
+    const def = this.equipped(profile);
+    return def ? [def] : [];
   },
 
   // ---------- Условия ----------
@@ -360,6 +392,7 @@ MB.Classes = {
       if (p.classes.indexOf(def.id) >= 0) return;
       if (!this.unlockedBy(profile, def)) return;
       p.classes.push(def.id);
+      if (!p.equippedClass && !p.classUnequipped) p.equippedClass = def.id;
       this.grant(profile, def);
       out.push(def);
     });
@@ -372,26 +405,26 @@ MB.Classes = {
   },
 
   // ---------- Суммарные бонусы ----------
+  // Работает ровно один класс — тот, что надет.
   effects(profile) {
     const p = this.progressOf(profile);
     const out = {
       damageMul: 1, dashMul: 1, extraArrows: 0, dodge: 0,
       regen: 0, bowMode: null, trueSight: false, swordId: null,
-      classes: p.classes.slice()
+      classes: p.equippedClass ? [p.equippedClass] : [],
+      classId: p.equippedClass || null
     };
-    this.LIST.forEach(function (def) {
-      if (p.classes.indexOf(def.id) < 0) return;
-      const e = def.effects || {};
-      if (e.damageMul) out.damageMul *= e.damageMul;
-      if (e.dashMul && e.dashMul > out.dashMul) out.dashMul = e.dashMul;
-      if (e.extraArrows) out.extraArrows += e.extraArrows;
-      if (e.dodge) out.dodge += e.dodge;
-      if (e.regen) out.regen = MB.Classes.REGEN_HP / MB.Classes.REGEN_SECONDS;
-      if (e.bowMode === 'minigun') out.bowMode = 'minigun';
-      else if (e.bowMode === 'shotgun' && out.bowMode !== 'minigun') out.bowMode = 'shotgun';
-      if (e.trueSight) out.trueSight = true;
-      if (e.swordId) out.swordId = e.swordId;
-    });
+    const def = p.equippedClass ? this.def(p.equippedClass) : null;
+    if (!def) return out;
+    const e = def.effects || {};
+    if (e.damageMul) out.damageMul *= e.damageMul;
+    if (e.dashMul) out.dashMul = Math.max(out.dashMul, e.dashMul);
+    if (e.extraArrows) out.extraArrows += e.extraArrows;
+    if (e.dodge) out.dodge += e.dodge;
+    if (e.regen) out.regen = MB.Classes.REGEN_HP / MB.Classes.REGEN_SECONDS;
+    if (e.bowMode) out.bowMode = e.bowMode;
+    if (e.trueSight) out.trueSight = true;
+    if (e.swordId) out.swordId = e.swordId;
     out.dodge = Math.min(0.75, out.dodge);
     return out;
   },

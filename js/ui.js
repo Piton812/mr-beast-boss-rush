@@ -844,11 +844,14 @@ MB.UI = {
     const grid = this.el('menu-classes');
     if (!grid || !MB.Classes || !profile) return;
     const p = MB.Classes.progressOf(profile);
+    const self = this;
     grid.textContent = '';
     MB.Classes.LIST.forEach(function (def) {
       const owned = p.classes.indexOf(def.id) >= 0;
+      const equipped = p.equippedClass === def.id;
       const card = document.createElement('div');
-      card.className = 'class-card' + (owned ? ' is-owned' : '');
+      card.className = 'class-card' + (owned ? ' is-owned' : '') +
+        (equipped ? ' is-equipped' : '');
       card.style.setProperty('--class-color', def.color || '#ffd400');
       const icon = document.createElement('span');
       icon.className = 'class-icon';
@@ -868,12 +871,29 @@ MB.UI = {
       info.appendChild(eff);
       info.appendChild(cond);
       info.appendChild(prog);
+
+      const side = document.createElement('span');
+      side.className = 'class-side';
       const badge = document.createElement('span');
       badge.className = 'class-badge';
-      badge.textContent = owned ? 'ПОЛУЧЕН' : 'ЗАКРЫТ';
+      badge.textContent = equipped ? 'НАДЕТ' : (owned ? 'ОТКРЫТ' : 'ЗАКРЫТ');
+      side.appendChild(badge);
+      if (owned) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn ' + (equipped ? 'btn-ghost' : 'btn-primary') + ' class-equip';
+        btn.textContent = equipped ? 'СНЯТЬ' : 'НАДЕТЬ';
+        btn.addEventListener('click', function () {
+          if (MB.Audio.forceResume) MB.Audio.forceResume();
+          MB.Audio.sfx('click');
+          if (self.callbacks.onClassEquip) self.callbacks.onClassEquip(def.id);
+        });
+        side.appendChild(btn);
+      }
+
       card.appendChild(icon);
       card.appendChild(info);
-      card.appendChild(badge);
+      card.appendChild(side);
       grid.appendChild(card);
     });
   },
