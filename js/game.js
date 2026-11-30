@@ -336,13 +336,15 @@ MB.Game = {
     const fallback = {
       wallet: 0, collection: [], counts: {},
       loadout: { sword: null, armor: null, quiver: null, robot: null }, spent: 0, sold: 0,
-      team: []
+      team: [],
+      progress: MB.Classes ? MB.Classes.emptyProgress() : null
     };
     try {
       const raw = localStorage.getItem(MB.Config.save.profile);
       const data = raw ? JSON.parse(raw) : null;
       if (!data) {
         this.profile = fallback;
+        if (MB.Classes) MB.Classes.ensureProfile(this.profile);
         return;
       }
       const loadout = data.loadout || {};
@@ -358,12 +360,15 @@ MB.Game = {
         },
         spent: Math.max(0, parseInt(data.spent, 10) || 0),
         sold: Math.max(0, parseInt(data.sold, 10) || 0),
-        team: Array.isArray(data.team) ? data.team.slice() : []
+        team: Array.isArray(data.team) ? data.team.slice() : [],
+        progress: data.progress && typeof data.progress === 'object' ? data.progress : null
       };
       MB.Items.ensureProfile(this.profile);
       if (MB.Team) MB.Team.ensureProfile(this.profile);
+      if (MB.Classes) MB.Classes.ensureProfile(this.profile);
     } catch (e) {
       this.profile = fallback;
+      if (MB.Classes) MB.Classes.ensureProfile(this.profile);
     }
   },
 
@@ -387,7 +392,7 @@ MB.Game = {
       }
     } catch (e) { /* старый браузер */ }
     if (!key || !window.crypto || !window.crypto.subtle) {
-      if (MB.UI) MB.UI.setAdminOwner(false);
+      this.resetAdminRuntime();
       return;
     }
     try {
@@ -414,13 +419,35 @@ MB.Game = {
       }
       history.replaceState(null, '', url.pathname + url.search + url.hash);
     } catch (e) { /* пусто */ }
+    this.resetAdminRuntime();
     if (MB.UI) MB.UI.setAdminOwner(this.adminOwner);
+  },
+
+  // Без владельческой ссылки админские настройки не применяются.
+  resetAdminRuntime() {
+    if (this.adminOwner) return;
+    this.applyCaseChances();
+    this.applyAdminToPlayer();
+    if (MB.UI) {
+      MB.UI.setAdminOwner(false);
+      MB.UI.setAdmin(this.adminDefaults());
+    }
   },
 
   grantAdminOwner() {
     // Доступ только на текущей загрузке страницы; в localStorage не пишем.
     this.adminOwner = true;
-    if (MB.UI) MB.UI.setAdminOwner(true);
+    this.adminOwnerKnown = true;
+    this.applyCaseChances();
+    this.applyAdminToPlayer();
+    if (MB.UI) {
+      MB.UI.setAdminOwner(true);
+      MB.UI.setAdmin(this.admin);
+    }
+    if (MB.Player && MB.UI && MB.UI.setGear) {
+      MB.UI.setGear(MB.Player.activeSword ? MB.Player.activeSword() : MB.Player.swordItem,
+        MB.Player.armorItem, MB.Player.quiverItem, MB.Player.robotItem);
+    }
   },
 
   adminDefaults() {
@@ -428,6 +455,11 @@ MB.Game = {
       speed: 1, damage: 1, bossDamage: 1, potions: 5,
       autoPotions: false, flight: false, caseChances: {}
     };
+  },
+
+  // Админские эффекты работают только при подтверждённой владельческой ссылке.
+  adminActive() {
+    return this.adminOwner === true;
   },
 
   sanitizeCaseChances(value) {
@@ -439,7 +471,8 @@ MB.Game = {
 
   applyCaseChances() {
     if (!MB.Cases || !MB.Cases.setChanceOverrides) return;
-    MB.Cases.setChanceOverrides((this.admin && this.admin.caseChances) || {});
+    const chances = this.adminActive() ? (this.admin && this.admin.caseChances) : {};
+    MB.Cases.setChanceOverrides(chances || {});
   },
 
   loadAdmin() {
@@ -448,10 +481,15 @@ MB.Game = {
       const raw = localStorage.getItem('mb_admin');
       if (!raw) return;
       const data = JSON.parse(raw);
-      this.admin.speed = MB.Utils.clamp(Number(data.speed) || 1, 0.5, 5);
-      this.admin.damage = MB.Utils.clamp(Number(data.damage) || 1, 0.5, this.adminMaxMultiplier);
+      const num = function (value, fallback) {
+        const n = Number(value);
+        return isFinite(n) ? n : fallback;
+      };
+      // Скорость и урон можно ставить и ниже 1 — вплоть до полной остановки.
+      this.admin.speed = MB.Utils.clamp(num(data.speed, 1), 0, 5);
+      this.admin.damage = MB.Utils.clamp(num(data.damage, 1), 0, this.adminMaxMultiplier);
       this.admin.bossDamage = MB.Utils.clamp(
-        data.bossDamage == null ? 1 : Number(data.bossDamage), 0, this.adminMaxMultiplier);
+        num(data.bossDamage, 1), 0, this.adminMaxMultiplier);
       this.admin.potions = MB.Utils.clamp(parseInt(data.potions, 10) || 0, 0, 99);
       this.admin.autoPotions = !!data.autoPotions;
       this.admin.flight = !!data.flight;
@@ -471,19 +509,27 @@ MB.Game = {
     const p = MB.Player;
     if (!p) return;
     this.admin = this.admin || this.adminDefaults();
-    p.speedMul = this.admin.speed || 1;
-    p.damageMul = this.admin.damage || 1;
+    if (!this.adminActive()) {
+      // Без владельческой ссылки админские бонусы не применяются вообще.
+      p.speedMul = 1;
+      p.damageMul = 1;
+      p.adminBossDamage = 1;
+      p.adminPotions = 0;
+      p.adminAutoPotions = false;
+      p.adminFlight = false;
+      return;
+    }
+    p.speedMul = this.admin.speed == null ? 1 : this.admin.speed;
+    p.damageMul = this.admin.damage == null ? 1 : this.admin.damage;
     p.adminBossDamage = this.admin.bossDamage == null ? 1 : this.admin.bossDamage;
-    p.adminPotions = this.admin.potions || 0;
+    p.adminPotions = this.admin.potions == null ? 0 : this.admin.potions;
     p.adminAutoPotions = !!this.admin.autoPotions;
     p.adminFlight = !!this.admin.flight;
+    if (!p.adminFlight && !p.robotItem && p.robotActive) p.robotActive = false;
     if (p.adminFlight) {
       p.noRobot = false;
       p.robotActive = true;
       p.robotFuel = Math.max(p.robotFuel || 0, 999);
-    } else {
-      p.robotActive = false;
-      p.robotRefillT = 0;
     }
     if (p.adminAutoPotions) p.potions = p.adminPotions;
   },
@@ -504,12 +550,19 @@ MB.Game = {
   },
 
   applyAdminPanel(data) {
+    if (!this.adminActive()) {
+      MB.UI.toast('АДМИН-ПАНЕЛЬ ДОСТУПНА ТОЛЬКО ПО СЕКРЕТНОЙ ССЫЛКЕ', 'warn');
+      return;
+    }
     const d = data || {};
+    const num = function (value, fallback) {
+      const n = Number(value);
+      return isFinite(n) ? n : fallback;
+    };
     this.admin = {
-      speed: MB.Utils.clamp(Number(d.speed) || 1, 0.5, 5),
-      damage: MB.Utils.clamp(Number(d.damage) || 1, 0.5, this.adminMaxMultiplier),
-      bossDamage: MB.Utils.clamp(
-        d.bossDamage == null ? 1 : Number(d.bossDamage), 0, this.adminMaxMultiplier),
+      speed: MB.Utils.clamp(num(d.speed, 1), 0, 5),
+      damage: MB.Utils.clamp(num(d.damage, 1), 0, this.adminMaxMultiplier),
+      bossDamage: MB.Utils.clamp(num(d.bossDamage, 1), 0, this.adminMaxMultiplier),
       potions: MB.Utils.clamp(parseInt(d.potions, 10) || 0, 0, 99),
       autoPotions: !!d.autoPotions,
       flight: !!d.flight,
@@ -534,6 +587,7 @@ MB.Game = {
   },
 
   resetAdmin() {
+    if (!this.adminActive()) return;
     this.admin = this.adminDefaults();
     this.persistAdmin();
     this.applyCaseChances();
@@ -574,6 +628,10 @@ MB.Game = {
   },
 
   adminAddMoney(amount) {
+    if (!this.adminActive()) {
+      MB.UI.toast('АДМИН-ПАНЕЛЬ ДОСТУПНА ТОЛЬКО ПО СЕКРЕТНОЙ ССЫЛКЕ', 'warn');
+      return;
+    }
     const add = Math.floor(Number(amount));
     if (!isFinite(add) || add <= 0) {
       MB.UI.toast('Введите положительную сумму', 'warn');
@@ -587,6 +645,7 @@ MB.Game = {
   },
 
   adminEquipBest() {
+    if (!this.adminActive()) return;
     const kinds = ['sword', 'quiver', 'armor', 'robot'];
     kinds.forEach((kind) => {
       const items = MB.Items.all(kind);
@@ -716,8 +775,9 @@ MB.Game = {
     MB.Player.setMode('none');
     MB.Player.reset(this.arena.spawn);
     MB.Cases.applyLoadout(MB.Player, this.profile);
-    this.applyAdminToPlayer();
     if (MB.Team) MB.Team.applyToPlayer(MB.Player, this.profile);
+    if (MB.Classes) MB.Classes.applyToPlayer(MB.Player, this.profile);
+    this.applyAdminToPlayer();
     MB.Player.applyBossRules(def);
     // Помощники и роботы доступны только на первом этаже.
     if ((this.run.floor || 1) !== 1) MB.Player.forceNoRobot();
@@ -769,10 +829,13 @@ MB.Game = {
       MB.UI.setCrosshair(false);
       MB.UI.prompt('');
     } else {
+      const vet = this.run && this.run.veteran && this.run.veteran.active
+        ? this.run.veteran : null;
       MB.UI.showIntro(
-        def, this.bossIndex(id),
-        MB.Rules.allIds().length,
-        this.arena.name
+        def,
+        vet ? vet.index + 1 : this.bossIndex(id),
+        vet ? vet.queue.length : MB.Rules.allIds().length,
+        vet ? 'ВЕТЕРАН · ' + this.arena.name : this.arena.name
       );
     }
     MB.Audio.stopMusic();
@@ -886,6 +949,7 @@ MB.Game = {
     this.updateArrows(dt);
     this.refreshHud();
     this.updateWater();
+    this.updateTrueSight();
 
     if (this.boss && this.boss.def.id === 'warden' && this.boss.alive) {
       const d = MB.Utils.dist2D(MB.Player.pos, this.boss.root.position);
@@ -1033,6 +1097,28 @@ MB.Game = {
     MB.UI.setTimer(this.fightTime);
     MB.UI.setOxygen(MB.Player.oxygen, MB.Player.oxygenMax, MB.Player.inWater);
     if (this.boss) MB.UI.setBossBar(this.boss.def, this.boss.hp, this.boss.maxHp, this.boss.phase);
+  },
+
+  // Класс «Орёл»: маркер босса сквозь туман и чернила.
+  updateTrueSight() {
+    if (!MB.UI || !MB.UI.setTrueSight) return;
+    const p = MB.Player;
+    const boss = this.boss;
+    const visibility = MB.World && MB.World.visibility != null ? MB.World.visibility : 1;
+    const dim = visibility < 0.6 || (p && (p.blindT || 0) > 0);
+    const on = !!(p && p.trueSight && boss && boss.alive && dim);
+    if (!on) {
+      MB.UI.setTrueSight(null);
+      return;
+    }
+    const pos = boss.root.position;
+    MB.UI.setTrueSight({
+      x: pos.x,
+      y: pos.y + Math.max(2, (boss.height || 6) * 0.6),
+      z: pos.z,
+      name: boss.def.name,
+      dist: Math.round(MB.Utils.dist2D(p.pos, pos))
+    });
   },
 
   // Подводный туман, синий оверлей и полоса кислорода.
@@ -1295,27 +1381,58 @@ MB.Game = {
 
   onShoot(shot) {
     if (this.state !== 'fight') return;
-    const quiver = shot.quiver || null;
-    const count = quiver ? Math.max(1, quiver.shots || 1) : 1;
-    const kind = quiver && quiver.arrowKind ? quiver.arrowKind : 'arrow';
+    const self = this;
+    const spawn = function (origin, dir, speed, damage, life, kind, effect, burn) {
+      const mesh = MB.Models.projectile(self.scene, kind || 'arrow', '#d8f2ff');
+      mesh.position.copyFrom(origin);
+      self.arrows.push({
+        mesh: mesh,
+        vel: dir.scale(speed),
+        damage: damage,
+        life: life,
+        effect: effect || null,
+        burn: burn || 0
+      });
+    };
     const base = shot.dir.clone().normalize();
-    for (let i = 0; i < count; i += 1) {
-      const spread = (i - (count - 1) / 2) * 0.10;
-      const dir = new BABYLON.Vector3(
+    const rotate = function (spread) {
+      return new BABYLON.Vector3(
         base.x * Math.cos(spread) + base.z * Math.sin(spread),
         base.y,
         -base.x * Math.sin(spread) + base.z * Math.cos(spread)
       ).normalize();
-      const mesh = MB.Models.projectile(this.scene, kind, '#d8f2ff');
-      mesh.position.copyFrom(shot.origin);
-      this.arrows.push({
-        mesh: mesh,
-        vel: dir.scale(shot.speed),
-        damage: shot.damage,
-        life: 2.5,
-        effect: quiver ? quiver.effect : null,
-        burn: quiver ? quiver.burn : 0
-      });
+    };
+    const mode = shot.mode || 'bow';
+    const cfg = MB.Config.player;
+
+    if (mode === 'minigun') {
+      const mg = cfg.minigun || { spread: 0.03, life: 1.6 };
+      spawn(shot.origin, rotate(MB.Utils.rand(-1, 1) * mg.spread),
+        shot.speed, shot.damage, mg.life, 'bullet', null, 0);
+      MB.Effects.spark(shot.origin, '#ffe36a', 2, 1);
+      return;
+    }
+
+    if (mode === 'shotgun') {
+      const sg = cfg.shotgun || { pellets: 7, pelletMul: 0.45, spread: 0.14, life: 0.55 };
+      const pellets = Math.max(1, sg.pellets || 7);
+      const damage = Math.max(1, Math.round(shot.damage * (sg.pelletMul || 0.45)));
+      for (let i = 0; i < pellets; i += 1) {
+        const spread = (i - (pellets - 1) / 2) * sg.spread;
+        spawn(shot.origin, rotate(spread), shot.speed, damage, sg.life, 'bullet', null, 0);
+      }
+      MB.Effects.spark(shot.origin, '#ff9a3c', 8, 3);
+      return;
+    }
+
+    const quiver = shot.quiver || null;
+    const extra = Math.max(0, MB.Player.extraArrows || 0);
+    const count = (quiver ? Math.max(1, quiver.shots || 1) : 1) + extra;
+    const kind = quiver && quiver.arrowKind ? quiver.arrowKind : 'arrow';
+    for (let i = 0; i < count; i += 1) {
+      const spread = (i - (count - 1) / 2) * 0.10;
+      spawn(shot.origin, rotate(spread), shot.speed, shot.damage, 2.5, kind,
+        quiver ? quiver.effect : null, quiver ? quiver.burn : 0);
     }
     MB.Effects.spark(shot.origin, kind === 'lightning' ? '#dfe8ff' : '#d8f4ff', 4, 2);
   },
@@ -1418,6 +1535,21 @@ MB.Game = {
     return [granted];
   },
 
+  // Накопительный прогресс профиля: убийства, безупречные бои, этажи.
+  recordProgress(bossId) {
+    if (!MB.Classes || !this.profile) return;
+    const floor = (this.run && this.run.floor) || 1;
+    MB.Classes.recordBoss(this.profile, {
+      bossId: bossId,
+      flawless: this.flawless,
+      floor: floor,
+      floorCleared: MB.Rules.floorCleared(this.run, floor)
+    });
+    MB.Classes.check(this.profile);
+    this.persistProfile();
+    MB.UI.setProfile(this.profile);
+  },
+
   onBossDeath(boss) {
     if (this.state !== 'fight') return;
     this.setState('victory');
@@ -1432,6 +1564,7 @@ MB.Game = {
     MB.UI.prompt('');
 
     const result = MB.Rules.award(this.run, boss.def.id, { flawless: this.flawless });
+    this.recordProgress(boss.def.id);
     MB.Effects.shake(0.9);
     MB.Effects.burst(boss.root.position, boss.def.accent, 2);
     MB.UI.moneyRain();
@@ -1461,6 +1594,17 @@ MB.Game = {
 
   proceedAfterVictory() {
     if (this.state !== 'victory') return;
+    const vet = this.run && this.run.veteran;
+    if (vet && vet.active) {
+      vet.index += 1;
+      if (vet.index < vet.queue.length) {
+        // Между боями ветеран получает полное здоровье и полный пояс зелий.
+        this.startBoss(vet.queue[vet.index]);
+        return;
+      }
+      this.finishVeteran();
+      return;
+    }
     const story = MB.Data.story || [];
     for (let i = 0; i < story.length; i += 1) {
       if (this.run.cleared.indexOf(story[i]) < 0) {
@@ -1474,6 +1618,38 @@ MB.Game = {
     } else {
       this.enterHub();
     }
+  },
+
+  // Режим ветерана: только 4 этаж, все боссы этажа подряд.
+  startVeteran() {
+    if (this.state !== 'hub') return;
+    if (!this.run) return;
+    if ((this.run.floor || 1) !== 4) {
+      MB.UI.toast('РЕЖИМ ВЕТЕРАНА ОТКРЫВАЕТСЯ НА ЧЕТВЁРТОМ ЭТАЖЕ', 'warn');
+      return;
+    }
+    const queue = MB.Rules.veteranQueue();
+    if (!queue.length) {
+      MB.UI.toast('ОЧЕРЕДЬ ВЕТЕРАНА ПУСТА', 'warn');
+      return;
+    }
+    this.run.veteran = { active: true, queue: queue, index: 0 };
+    MB.Audio.sfx('portal');
+    MB.UI.toast('РЕЖИМ ВЕТЕРАНА: ' + queue.length + ' БОССОВ ПОДРЯД', 'bad');
+    this.startBoss(queue[0]);
+  },
+
+  finishVeteran() {
+    if (this.run) this.run.veteran = null;
+    if (MB.Classes && this.profile) {
+      MB.Classes.markVeteranCleared(this.profile);
+      MB.Classes.check(this.profile);
+      this.persistProfile();
+      MB.UI.setProfile(this.profile);
+    }
+    MB.UI.toast('РЕЖИМ ВЕТЕРАНА ПРОЙДЕН!', 'good');
+    MB.Audio.sfx('victory');
+    this.enterHub();
   },
 
   // Щиток этажей в железной коробке.
@@ -1532,6 +1708,10 @@ MB.Game = {
     MB.Audio.sfx('death');
 
     const result = MB.Rules.die(this.run);
+    if (this.run && this.run.veteran) {
+      this.run.veteran = null;
+      MB.UI.toast('РЕЖИМ ВЕТЕРАНА ПРЕРВАН', 'bad');
+    }
     if (result.over) {
       this.saveRunResult(0);
       MB.UI.showDead({
@@ -1573,6 +1753,8 @@ MB.Game = {
     MB.Player.setMode('none');
     MB.Player.reset(this.arena.spawn);
     MB.Cases.applyLoadout(MB.Player, this.profile);
+    if (MB.Team) MB.Team.applyToPlayer(MB.Player, this.profile);
+    if (MB.Classes) MB.Classes.applyToPlayer(MB.Player, this.profile);
     this.applyAdminToPlayer();
     MB.Player.clearBossRules();
     MB.Player.bounds = this.arena.bounds || 520;
@@ -1635,6 +1817,17 @@ MB.Game = {
         MB.Input.pressed.KeyE = false;
         if (MB.Spectator && MB.Spectator.open) MB.Spectator.open(this);
         else MB.UI.toast('РЕЖИМ БОЛЕЛЬЩИКА СКОРО', 'info');
+      }
+      return;
+    }
+
+    // Режим ветерана доступен только на четвёртом этаже.
+    const vet = this.arena && this.arena.veteranButton;
+    if (vet && MB.Utils.dist2D(MB.Player.pos, vet) < vet.radius) {
+      MB.UI.prompt('E — РЕЖИМ ВЕТЕРАНА');
+      if (MB.Input.pressedOnce('KeyE')) {
+        MB.Input.pressed.KeyE = false;
+        this.startVeteran();
       }
       return;
     }

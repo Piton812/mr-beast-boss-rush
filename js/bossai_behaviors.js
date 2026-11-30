@@ -1314,7 +1314,9 @@ MB.BossAI.behaviors.end_assassin = function (b, p, dt, H) {
   }
 
   if (b.phase > 1 && H.cool(b, 'fog', 16)) {
-    MB.World.setVisibility(0.3);
+    // Туман в 3 раза гуще прежнего: почти ничего не видно.
+    MB.World.setVisibility(0.1);
+    if (MB.World.setFogTint) MB.World.setFogTint('#3a1a5e');
     MB.UI.toast('ФИОЛЕТОВЫЙ ТУМАН — НИЧЕГО НЕ ВИДНО!', 'bad');
     let ticks = 0;
     const fogTick = function () {
@@ -1324,7 +1326,10 @@ MB.BossAI.behaviors.end_assassin = function (b, p, dt, H) {
       H.delayed(b, 0.5, fogTick);
     };
     fogTick();
-    H.delayed(b, 10, function () { MB.World.setVisibility(1); });
+    H.delayed(b, 10, function () {
+      MB.World.setVisibility(1);
+      if (MB.World.setFogTint) MB.World.setFogTint(null);
+    });
   }
 
   if (d < 9 && H.cool(b, 'slash', 2.6)) {

@@ -750,6 +750,9 @@ MB.Models.projectile = function (scene, kind, color) {
     tip.position.z = 0.5;
     tip.material = this.glow(scene, '#9fe8ff');
     tip.isPickable = false;
+  } else if (kind === 'bullet') {
+    mesh = BABYLON.MeshBuilder.CreateBox('bullet', { width: 0.12, height: 0.12, depth: 0.55 }, scene);
+    mesh.material = this.glow(scene, color || '#ffe36a');
   } else if (kind === 'fire') {
     mesh = BABYLON.MeshBuilder.CreateSphere('fire', { diameter: 0.9, segments: 8 }, scene);
     mesh.material = this.glow(scene, color || '#ff9a3c');

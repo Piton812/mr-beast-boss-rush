@@ -42,6 +42,15 @@ MB.Player = {
   damageMul: 1,
   bowMul: 1,
   teamDodge: 0,
+  classDamageMul: 1,
+  classDodge: 0,
+  dashMul: 1,
+  extraArrows: 0,
+  regenRate: 0,
+  regenAcc: 0,
+  bowMode: null,
+  trueSight: false,
+  classSwordId: null,
   adminBossDamage: 1,
   adminPotions: 0,
   adminAutoPotions: false,
@@ -144,6 +153,7 @@ MB.Player = {
     this.invulnT = 0;
     this.teamDodge = 0;
     this.bowMul = 1;
+    this.regenAcc = 0;
     this.robotActive = false;
     this.robotRefillT = 0;
     this.robotLaserCd = 0;
@@ -322,10 +332,17 @@ MB.Player = {
     return this.swordItem;
   },
 
+  // Суммарный множитель урона: админский (может быть 0) и классовый.
+  damageScale() {
+    const admin = this.damageMul == null ? 1 : this.damageMul;
+    const cls = this.classDamageMul == null ? 1 : this.classDamageMul;
+    return admin * cls;
+  },
+
   swordDamage() {
     const sword = this.activeSword();
     const base = sword ? (sword.damage || 0) : MB.Config.player.sword.damage;
-    return Math.max(1, Math.round(base * (this.damageMul || 1)));
+    return Math.max(0, Math.round(base * this.damageScale()));
   },
 
   refillRobot() {
@@ -363,15 +380,18 @@ MB.Player = {
   },
 
   takeDamage(amount, kind, opts) {
+    // Режим наблюдателя: босс не может задеть зрителя.
+    if (MB.Spectator && MB.Spectator.active) return false;
     if (this.dead || this.mode !== 'fight') return false;
     if (MB.Game && MB.Game.godMode) return false;
     if (this.dashT > 0 || this.invulnT > 0) return false;
     const noDodge = kind === 'fall' || kind === 'drown' || kind === 'void' ||
       kind === 'lava' || kind === 'hazard' || kind === 'darkness';
-    if (this.teamDodge > 0 && !noDodge && Math.random() < this.teamDodge) {
+    const dodge = Math.min(1, (this.teamDodge || 0) + (this.classDodge || 0));
+    if (dodge > 0 && !noDodge && Math.random() < dodge) {
       this.invulnT = 0.28;
       MB.Effects.spark(this.pos.add(new BABYLON.Vector3(0, 1, 0)), '#4dc9ff', 12, 5);
-      MB.UI.toast('КРИС: УКЛОНЕНИЕ!', 'good');
+      MB.UI.toast(this.teamDodge > 0 ? 'КРИС: УКЛОНЕНИЕ!' : 'УКЛОНЕНИЕ!', 'good');
       MB.Audio.sfx('dash');
       return false;
     }
@@ -486,11 +506,13 @@ MB.Player = {
   },
 
   // Слепота: затемняет экран, телеграфы атак остаются видимыми.
+  // Класс «Орёл» видит сквозь туман и чернила — эффект слабее в 2 раза.
   applyBlind(seconds, strength) {
-    this.blindT = Math.max(this.blindT, seconds || 3);
+    const vision = this.trueSight ? 0.5 : 1;
+    this.blindT = Math.max(this.blindT, (seconds || 3) * vision);
     this.blindStrength = Math.max(
       this.blindStrength,
-      MB.Utils.clamp(strength == null ? 0.82 : strength, 0, 0.95)
+      MB.Utils.clamp((strength == null ? 0.82 : strength) * vision, 0, 0.95)
     );
     if (this.hooks.onBlind) this.hooks.onBlind(this.blindT);
   },
@@ -537,6 +559,19 @@ MB.Player = {
       this.potions = Math.max(this.potions, this.adminPotions || 0);
     }
     this.invulnT = Math.max(0, this.invulnT - dt);
+    // Класс «Повалитель»: полсердца (5 HP) за 11 секунд.
+    if (this.regenRate > 0 && this.mode === 'fight' && !this.dead &&
+      this.hp > 0 && this.hp < this.maxHp && !(this.witherT > 0)) {
+      this.regenAcc = (this.regenAcc || 0) + this.regenRate * dt;
+      if (this.regenAcc >= 1) {
+        const whole = Math.floor(this.regenAcc);
+        this.regenAcc -= whole;
+        this.hp = Math.min(this.maxHp, this.hp + whole);
+        if (MB.UI && MB.UI.setHearts) MB.UI.setHearts(this.hp, this.maxHp);
+      }
+    } else if (this.hp >= this.maxHp) {
+      this.regenAcc = 0;
+    }
     this.ultCd = Math.max(0, this.ultCd - dt);
     this.robotLaserCd = Math.max(0, this.robotLaserCd - dt);
     if (this.robotMsgCd > 0) this.robotMsgCd = Math.max(0, this.robotMsgCd - dt);
@@ -710,7 +745,7 @@ MB.Player = {
       (MB.Input.down('ControlLeft') || MB.Input.down('ControlRight'));
     let speed = cfg.speed * (this.mode === 'hub' ? (cfg.hubSpeed || 1) : 1) *
       (this.shielding ? cfg.shield.slow : 1) * this.slowFactor * this.freezeFactor *
-      (this.speedMul || 1);
+      (this.speedMul == null ? 1 : this.speedMul);
     if (this.inWater) speed *= wcfg.moveScale;
     // Лёд: выше максимальная скорость, но инерция сильнее (см. grip ниже).
     speed *= 1 + this.slippery * 0.35;
@@ -730,9 +765,10 @@ MB.Player = {
 
     if (this.dashT > 0) {
       this.dashT -= dt;
-      this.vel.x = this.dashDir.x * cfg.dash.speed;
-      this.vel.z = this.dashDir.z * cfg.dash.speed;
-      speed = cfg.dash.speed;
+      const dashSpeed = cfg.dash.speed * (this.dashMul || 1);
+      this.vel.x = this.dashDir.x * dashSpeed;
+      this.vel.z = this.dashDir.z * dashSpeed;
+      speed = dashSpeed;
     } else {
       const grip = Math.max(2.5, 14 * (1 - this.slippery * 0.9));
       this.vel.x = MB.Utils.damp(this.vel.x, wish.x * speed, grip, dt);
@@ -968,7 +1004,7 @@ MB.Player = {
     MB.Effects.shake(0.25);
     if (this.hooks.onLaser) {
       this.hooks.onLaser({
-        damage: Math.max(1, Math.round(laser.damage * (this.damageMul || 1))),
+        damage: Math.max(0, Math.round(laser.damage * this.damageScale())),
         color: laser.color, origin: origin, dir: dir
       });
     }
@@ -1021,6 +1057,28 @@ MB.Player = {
         }
       }
       this.hand.setBowVisible(false);
+    } else if (this.bowMode === 'minigun') {
+      // Миниган: очередь при зажатой кнопке, 3 урона за патрон.
+      this.bowCharging = false;
+      this.bowCharge = 0;
+      const mg = cfg.minigun || { damage: 3, cooldown: 0.05, speed: 70 };
+      if (canControl && MB.Input.mouse[0] && this.bowCd <= 0) {
+        this.bowCd = mg.cooldown;
+        const damage = Math.max(0, Math.round(mg.damage * this.damageScale()));
+        MB.Audio.sfx('bow');
+        if (this.hooks.onShoot) {
+          this.hooks.onShoot({
+            mode: 'minigun',
+            damage: damage,
+            speed: mg.speed,
+            origin: this.getEyePosition(),
+            dir: this.getAimDir(),
+            charge: 1,
+            quiver: null
+          });
+        }
+      }
+      this.hand.setBowVisible(true);
     } else {
       const wantBow = canControl && !!MB.Input.mouse[0];
       if (wantBow) {
@@ -1031,20 +1089,23 @@ MB.Player = {
         this.bowCharging = false;
         this.bowCharge = 0;
         if (canControl && this.bowCd <= 0) {
-          this.bowCd = cfg.bow.cooldown;
-          const damage = Math.max(1, Math.round(
+          const shotgun = this.bowMode === 'shotgun';
+          const sg = cfg.shotgun || { cooldown: 0.85, speed: 42 };
+          this.bowCd = shotgun ? sg.cooldown : cfg.bow.cooldown;
+          const damage = Math.max(0, Math.round(
             MB.Utils.lerp(cfg.bow.minDamage, cfg.bow.maxDamage, charge) *
-            (this.damageMul || 1) * (this.bowMul || 1)
+            (this.bowMul == null ? 1 : this.bowMul) * this.damageScale()
           ));
           MB.Audio.sfx('bow');
           if (this.hooks.onShoot) {
             this.hooks.onShoot({
+              mode: shotgun ? 'shotgun' : 'bow',
               damage: damage,
-              speed: cfg.bow.speed,
+              speed: shotgun ? sg.speed : cfg.bow.speed,
               origin: this.getEyePosition(),
               dir: this.getAimDir(),
               charge: charge,
-              quiver: this.quiverItem
+              quiver: shotgun ? null : this.quiverItem
             });
           }
         }
@@ -1097,7 +1158,7 @@ MB.Player = {
     if (this.hooks.onUltimate) {
       this.hooks.onUltimate({
         name: ult.name,
-        damage: Math.max(1, Math.round(ult.damage * (this.damageMul || 1))),
+        damage: Math.max(0, Math.round(ult.damage * this.damageScale())),
         range: ult.range,
         arc: ult.arc || 1.6,
         type: ult.type || null,

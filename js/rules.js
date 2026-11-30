@@ -98,6 +98,11 @@ MB.Rules = {
     return (MB.Data.floor4 || []).slice();
   },
 
+  // Режим ветерана: все боссы четвёртого этажа по порядку.
+  veteranQueue() {
+    return this.floor4Ids();
+  },
+
   // Все id этажа: 1 — сюжет+порталы+секрет, 2 — Карл, 3 — титаны, 4 — руны.
   floorIds(index) {
     if (index === 2) return this.floor2Ids();

@@ -166,33 +166,33 @@ MB.Spectator = {
     Object.keys(matchups).forEach(function (id) {
       const def = MB.Data.bosses[id];
       if (!def) return;
+      const count = Math.max(1, parseInt(matchups[id], 10) || 1);
       const card = document.createElement('div');
       card.className = 'spec-card' + (self.duelFirst === id ? ' is-picked' : '');
       const name = document.createElement('b');
-      name.textContent = def.name;
+      name.textContent = def.name.toUpperCase() + ' ПРОТИВ ' + count +
+        (count === 1 ? ' ИГРОКА' : ' ИГРОКОВ');
       const info = document.createElement('span');
       const stat = self.statFor(id);
-      info.textContent = 'игроков: ' + matchups[id] +
-        ' · угадано ' + stat.wins + ' / ' + (stat.wins + stat.losses);
+      let seen = false;
+      if (MB.Game && MB.Game.profile && MB.Classes) {
+        seen = !!MB.Classes.progressOf(MB.Game.profile).observer[id];
+      }
+      info.textContent = 'угадано ' + stat.wins + ' / ' + (stat.wins + stat.losses) +
+        (seen ? ' · просмотрено' : '');
       const row = document.createElement('div');
       row.className = 'spec-card-actions';
-      const bossBtn = document.createElement('button');
-      bossBtn.type = 'button';
-      bossBtn.className = 'btn btn-ghost spec-btn';
-      bossBtn.textContent = 'ЗА БОССА';
-      bossBtn.addEventListener('click', function () { self.start(id, 'bosses'); });
-      const playerBtn = document.createElement('button');
-      playerBtn.type = 'button';
-      playerBtn.className = 'btn btn-primary spec-btn';
-      playerBtn.textContent = 'ЗА ИГРОКОВ';
-      playerBtn.addEventListener('click', function () { self.start(id, 'players'); });
+      const watch = document.createElement('button');
+      watch.type = 'button';
+      watch.className = 'btn btn-primary spec-btn';
+      watch.textContent = 'СМОТРЕТЬ';
+      watch.addEventListener('click', function () { self.start(id, 'players'); });
       const duelBtn = document.createElement('button');
       duelBtn.type = 'button';
       duelBtn.className = 'btn btn-ghost spec-btn spec-duel';
       duelBtn.textContent = 'VS';
       duelBtn.addEventListener('click', function () { self.pickDuel(id); });
-      row.appendChild(bossBtn);
-      row.appendChild(playerBtn);
+      row.appendChild(watch);
       row.appendChild(duelBtn);
       card.appendChild(name);
       card.appendChild(info);
@@ -231,6 +231,7 @@ MB.Spectator = {
     MB.UI.toast('НАБЛЮДЕНИЕ: ' + def.name + ' ПРОТИВ ' + this.count + ' ИГР.', 'info');
 
     this.arena = MB.World.buildArena(def.arena);
+    this.setupCamera();
     const proxy = this.makeProxy();
     this.proxy = proxy;
     proxy.pos.set(0, 0, 12);
@@ -243,12 +244,17 @@ MB.Spectator = {
     this.boss.state = 'fight';
     this.boss.stateT = 0;
     this.boss.cool = {};
+    if (this.camFocus) {
+      this.camFocus.set(this.boss.root.position.x, 6, this.boss.root.position.z);
+    }
 
     this.spawnBots();
     this.active = true;
     game.state = 'spectator';
+    MB.Player.setMode('none');
     MB.Input.setEnabled(true);
-    MB.Input.setLook(false);
+    MB.Input.setLook(true);
+    MB.UI.setCrosshair(false);
     const hud = this.el('spectator-hud');
     if (hud) hud.classList.remove('is-hidden');
     this.updateHud();
@@ -418,6 +424,57 @@ MB.Spectator = {
     return proxy;
   },
 
+  // Свободная камера наблюдателя: WASD, Space/Ctrl, мышь — обзор.
+  setupCamera() {
+    this.camYaw = 0;
+    this.camPitch = 0.45;
+    this.camFocus = new BABYLON.Vector3(0, 6, 0);
+    const cam = this.game && this.game.camera;
+    if (!cam) return;
+    cam.position.set(0, 34, 55);
+    cam.setTarget(new BABYLON.Vector3(0, 6, 0));
+  },
+
+  updateCamera(dt) {
+    const cam = this.game.camera;
+    if (!cam) return;
+    const look = MB.Input.consumeMouse();
+    const sens = MB.Config.camera.sensitivity * 1.3;
+    this.camYaw -= look.dx * sens;
+    this.camPitch = MB.Utils.clamp(this.camPitch + look.dy * sens, -0.15, 1.15);
+
+    const fast = MB.Input.down('ShiftLeft') || MB.Input.down('ShiftRight');
+    const speed = fast ? 46 : 24;
+    const fwd = new BABYLON.Vector3(Math.sin(this.camYaw), 0, Math.cos(this.camYaw));
+    const right = new BABYLON.Vector3(Math.cos(this.camYaw), 0, -Math.sin(this.camYaw));
+    let mx = 0;
+    let mz = 0;
+    if (MB.Input.down('KeyW') || MB.Input.down('ArrowUp')) { mx += fwd.x; mz += fwd.z; }
+    if (MB.Input.down('KeyS') || MB.Input.down('ArrowDown')) { mx -= fwd.x; mz -= fwd.z; }
+    if (MB.Input.down('KeyD') || MB.Input.down('ArrowRight')) { mx += right.x; mz += right.z; }
+    if (MB.Input.down('KeyA') || MB.Input.down('ArrowLeft')) { mx -= right.x; mz -= right.z; }
+    const focus = this.camFocus;
+    focus.x += mx * speed * dt;
+    focus.z += mz * speed * dt;
+    if (MB.Input.down('Space')) focus.y += speed * 0.6 * dt;
+    if (MB.Input.down('ControlLeft') || MB.Input.down('ControlRight') || MB.Input.down('KeyC')) {
+      focus.y -= speed * 0.6 * dt;
+    }
+    const half = (this.arena && this.arena.half ? this.arena.half : 45) + 16;
+    focus.x = MB.Utils.clamp(focus.x, -half, half);
+    focus.z = MB.Utils.clamp(focus.z, -half, half);
+    focus.y = MB.Utils.clamp(focus.y, 2, 70);
+
+    const dist = 36;
+    const cp = Math.cos(this.camPitch);
+    cam.position.set(
+      focus.x - Math.sin(this.camYaw) * cp * dist,
+      focus.y + Math.sin(this.camPitch) * dist,
+      focus.z - Math.cos(this.camYaw) * cp * dist
+    );
+    cam.setTarget(focus);
+  },
+
   spawnBots() {
     const scene = this.game.scene;
     this.bots = [];
@@ -482,13 +539,7 @@ MB.Spectator = {
     }
 
     this.angle += dt * 0.16;
-    const cam = this.game.camera;
-    const radius = 48;
-    cam.position.set(
-      center.x + Math.sin(this.angle) * radius, 26,
-      center.z + Math.cos(this.angle) * radius
-    );
-    cam.setTarget(new BABYLON.Vector3(center.x, 6, center.z));
+    this.updateCamera(dt);
 
     MB.Effects.update(dt);
     MB.World.update(dt);
@@ -547,6 +598,7 @@ MB.Spectator = {
     if (this.result) return;
     this.result = winner;
     const result = this.award(winner);
+    this.recordObserver();
     const base = label || (winner === 'bosses' ? 'ПОБЕДА БОССА' : 'ПОБЕДА ИГРОКОВ');
     const text = base +
       (result.youWin
@@ -588,6 +640,19 @@ MB.Spectator = {
       if (!self.active) return;
       MB.UI.show('spectator');
     }, 900);
+  },
+
+  // Просмотр засчитывается в прогресс класса «Орёл».
+  recordObserver() {
+    if (this.duel) return;
+    if (!this.bossId || !MB.Classes || !MB.Game || !MB.Game.profile) return;
+    const state = MB.Classes.markObserver(MB.Game.profile, this.bossId);
+    MB.Classes.check(MB.Game.profile);
+    if (MB.Game.persistProfile) MB.Game.persistProfile();
+    if (MB.UI && MB.UI.setProfile) MB.UI.setProfile(MB.Game.profile);
+    if (state.isNew) {
+      MB.UI.toast('РЕЖИМ НАБЛЮДАТЕЛЯ ПРОЙДЕН: ВСЕ 5 БОЁВ', 'good');
+    }
   },
 
   stop() {

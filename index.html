@@ -71,6 +71,7 @@
           <span id="potions">🧪 5</span>
           <span id="dash-state">РЫВОК: ГОТОВ</span>
           <span id="bow-state">ЛУК: ГОТОВ</span>
+          <span id="class-chip" class="class-chip is-hidden"></span>
         </div>
         <div id="hud-hint">
           WASD — движение · 1/2 — меч/лук · ЛКМ — атака · ПКМ/Shift — рывок · Space — прыжок ·
@@ -84,6 +85,7 @@
         ИНВЕНТАРЬ
       </button>
       <div id="crosshair" class="crosshair is-hidden"></div>
+      <div id="true-sight" class="true-sight is-hidden" aria-hidden="true"></div>
 
       <!-- Эффекты экрана: слепота (чернила/тьма) и заморозка -->
       <div id="blind-veil" class="fx-overlay" aria-hidden="true"></div>
@@ -122,6 +124,11 @@
           <small>Постоянные NPC: покупаются один раз и дают пассивные способности.</small>
         </div>
         <div id="menu-team" class="team-grid"></div>
+        <div class="classes-head">
+          <span>КЛАССЫ</span>
+          <small>Открываются навсегда по прогрессу и дают пассивные бонусы.</small>
+        </div>
+        <div id="menu-classes" class="class-grid"></div>
         <button type="button" id="btn-inventory" class="btn btn-ghost btn-inventory">
           ИНВЕНТАРЬ
         </button>
@@ -336,11 +343,11 @@
         <div id="admin-controls" class="is-hidden">
           <div class="admin-grid">
             <label class="opt"><span>Скорость игрока</span>
-              <input type="number" id="admin-speed" min="0.5" max="5" step="0.1" value="1">
+              <input type="number" id="admin-speed" min="0" max="5" step="0.1" value="1">
             </label>
             <label class="opt"><span>Урон игрока</span>
               <div class="admin-inline">
-                <input type="number" id="admin-damage" min="0.5" max="1000000000" step="0.1" value="1">
+                <input type="number" id="admin-damage" min="0" max="1000000000" step="0.1" value="1">
                 <button type="button" id="btn-admin-damage-max" class="btn btn-ghost admin-mini" title="Максимальный урон">∞</button>
               </div>
             </label>
@@ -523,6 +530,7 @@
   <script src="js/data.js"></script>
   <script src="js/cases.js"></script>
   <script src="js/team.js"></script>
+  <script src="js/classes.js"></script>
   <script src="js/items.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/input.js"></script>

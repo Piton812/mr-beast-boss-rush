@@ -32,6 +32,10 @@ MB.Config = {
 
     sword: { damage: 40, range: 6.5, arc: 1.3, cooldown: 0.45, knock: 1.2 },
     bow: { minDamage: 18, maxDamage: 55, chargeTime: 0.8, cooldown: 0.5, speed: 55 },
+    // Обрез (класс «Охотник»): дробь вместо одной стрелы.
+    shotgun: { pellets: 7, pelletMul: 0.45, spread: 0.14, life: 0.55, cooldown: 0.85, speed: 42 },
+    // Миниган (класс «Ветеран»): очередь при зажатой кнопке.
+    minigun: { damage: 3, cooldown: 0.05, spread: 0.03, speed: 70, life: 1.6 },
     dash: { speed: 24, duration: 0.22, cooldown: 1.5, iframes: 0.3 },
     shield: { slow: 0.45, reduce: 0.75 },
     potion: { count: 5, heal: 100, full: true, cooldown: 1.1 },

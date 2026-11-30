@@ -50,13 +50,14 @@ MB.Data = {
     }
   ],
 
-  // Составы для режима болельщика (сколько «игроков» против босса).
+  // Составы для режима наблюдателя (сколько «игроков» против босса).
+  // Порядок ключей = порядок карточек в панели наблюдателя.
   spectator: {
     buff_villager: 1,
     end_assassin: 10,
-    bandit_airship: 80,
+    bandit_airship: 25,
     inferno_titan: 50,
-    ender_dragon_titan: 500
+    ender_dragon_titan: 100
   },
 
   bosses: {

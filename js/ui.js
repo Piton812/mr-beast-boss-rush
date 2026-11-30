@@ -658,7 +658,11 @@ MB.UI = {
   },
 
   setWeapon(weapon) {
-    const text = weapon === 'bow' ? '2 ЛУК · СТРЕЛЫ ∞' : '1 МЕЧ';
+    let text = weapon === 'bow' ? '2 ЛУК · СТРЕЛЫ ∞' : '1 МЕЧ';
+    if (weapon === 'bow' && MB.Player) {
+      if (MB.Player.bowMode === 'shotgun') text = '2 ОБРЕЗ · ДРОБЬ';
+      else if (MB.Player.bowMode === 'minigun') text = '2 МИНИГАН · ОЧЕРЕДЬ';
+    }
     if (this.hudCache.weapon === text) return;
     this.hudCache.weapon = text;
     const node = this.el('weapon-state');
@@ -832,6 +836,44 @@ MB.UI = {
       card.appendChild(icon);
       card.appendChild(info);
       card.appendChild(side);
+      grid.appendChild(card);
+    });
+  },
+
+  renderClasses(profile) {
+    const grid = this.el('menu-classes');
+    if (!grid || !MB.Classes || !profile) return;
+    const p = MB.Classes.progressOf(profile);
+    grid.textContent = '';
+    MB.Classes.LIST.forEach(function (def) {
+      const owned = p.classes.indexOf(def.id) >= 0;
+      const card = document.createElement('div');
+      card.className = 'class-card' + (owned ? ' is-owned' : '');
+      card.style.setProperty('--class-color', def.color || '#ffd400');
+      const icon = document.createElement('span');
+      icon.className = 'class-icon';
+      icon.textContent = def.icon || '★';
+      const info = document.createElement('span');
+      info.className = 'class-info';
+      const name = document.createElement('b');
+      name.textContent = def.name;
+      const eff = document.createElement('em');
+      eff.textContent = def.effect;
+      const cond = document.createElement('small');
+      cond.textContent = def.condition + (def.hint ? ' · ' + def.hint : '');
+      const prog = document.createElement('small');
+      prog.className = 'class-progress';
+      prog.textContent = MB.Classes.progressText(profile, def);
+      info.appendChild(name);
+      info.appendChild(eff);
+      info.appendChild(cond);
+      info.appendChild(prog);
+      const badge = document.createElement('span');
+      badge.className = 'class-badge';
+      badge.textContent = owned ? 'ПОЛУЧЕН' : 'ЗАКРЫТ';
+      card.appendChild(icon);
+      card.appendChild(info);
+      card.appendChild(badge);
       grid.appendChild(card);
     });
   },
@@ -1131,6 +1173,7 @@ MB.UI = {
   },
 
   showAdmin(admin) {
+    if (MB.Game && !MB.Game.adminOwner) return;
     this.admin = admin || this.admin;
     this.adminUnlocked = false;
     const screen = this.el('screen-admin');
@@ -1160,13 +1203,16 @@ MB.UI = {
     const pass = this.el('admin-password');
     const error = this.el('admin-error');
     const value = pass ? String(pass.value || '').trim() : '';
+    if (!MB.Game || !MB.Game.adminOwner) {
+      if (error) error.textContent = 'НУЖНА СЕКРЕТНАЯ ССЫЛКА ВЛАДЕЛЬЦА';
+      return;
+    }
     if (value !== String(MB.Config.adminPassword || '17092014')) {
       if (error) error.textContent = 'НЕВЕРНЫЙ ПАРОЛЬ';
       if (pass) pass.select();
       return;
     }
     this.adminUnlocked = true;
-    if (MB.Game && MB.Game.grantAdminOwner) MB.Game.grantAdminOwner();
     const login = this.el('admin-login');
     const controls = this.el('admin-controls');
     if (login) login.classList.add('is-hidden');
@@ -1516,6 +1562,68 @@ MB.UI = {
     if (runs) runs.textContent = String(this.records.runs);
     this.renderMenuCases(profile);
     this.renderTeam(profile);
+    this.renderClasses(profile);
+  },
+
+  setClassChip(ids) {
+    const node = this.el('class-chip');
+    if (!node) return;
+    const list = Array.isArray(ids) ? ids : [];
+    const icons = [];
+    const names = [];
+    list.forEach(function (id) {
+      const def = MB.Classes && MB.Classes.def ? MB.Classes.def(id) : null;
+      if (!def) return;
+      icons.push(def.icon || '★');
+      names.push(def.name);
+    });
+    const text = icons.join(' ');
+    node.textContent = text;
+    node.title = names.join(', ');
+    node.classList.toggle('is-hidden', !text);
+  },
+
+  // Маркер босса сквозь туман и чернила (класс «Орёл»).
+  setTrueSight(data) {
+    const node = this.el('true-sight');
+    if (!node) return;
+    if (!data || !this.scene || !this.camera || !this.engine) {
+      node.classList.add('is-hidden');
+      return;
+    }
+    const width = this.engine.getRenderWidth();
+    const height = this.engine.getRenderHeight();
+    if (!width || !height) {
+      node.classList.add('is-hidden');
+      return;
+    }
+    let projected;
+    try {
+      const viewport = this.camera.viewport.toGlobal(width, height);
+      projected = BABYLON.Vector3.Project(
+        new BABYLON.Vector3(data.x, data.y, data.z),
+        BABYLON.Matrix.Identity(),
+        this.scene.getTransformMatrix(),
+        viewport
+      );
+    } catch (e) {
+      node.classList.add('is-hidden');
+      return;
+    }
+    if (projected.z < 0 || projected.z > 1) {
+      node.classList.add('is-hidden');
+      return;
+    }
+    const left = (projected.x / width) * 100;
+    const top = (projected.y / height) * 100;
+    if (left < -5 || left > 105 || top < -5 || top > 105) {
+      node.classList.add('is-hidden');
+      return;
+    }
+    node.classList.remove('is-hidden');
+    node.style.left = left.toFixed(2) + '%';
+    node.style.top = top.toFixed(2) + '%';
+    node.textContent = '◈ ' + (data.name || 'БОСС') + ' · ' + (data.dist || 0) + ' М';
   },
 
   floatText(worldPos, text, color) {

@@ -491,6 +491,24 @@ MB.World = {
       this.hubSpectatorButton = { x: pos.x, y: baseY + 3.4, z: pos.z, radius: 6 };
     }
 
+    // Кнопка режима ветерана — только на четвёртом этаже.
+    this.hubVeteranButton = null;
+    if (level === 4) {
+      const pos = { x: 0, z: -this.hubCenterRadius * 0.62 };
+      this.makeHubPlatform(pos, 61, baseY);
+      MB.Models.box(scene, 'hubVetPillar', 4, 3.0, 4, '#1e2a3a', this.root,
+        pos.x, baseY + 1.5, pos.z);
+      MB.Models.box(scene, 'hubVetTop', 3.2, 0.5, 3.2, '#9fb4c8', this.root,
+        pos.x, baseY + 3.2, pos.z, { glow: '#dfe8ff' });
+      const label = MB.Models.textPlane(scene, 'РЕЖИМ ВЕТЕРАНА', {
+        width: 14, height: 1.8, color: '#dfe8ff', stroke: '#0a1420', fontSize: 44
+      });
+      label.parent = this.root;
+      label.position.set(pos.x, baseY + 4.6, pos.z);
+      this.trackLabel(label);
+      this.hubVeteranButton = { x: pos.x, y: baseY + 3.4, z: pos.z, radius: 6 };
+    }
+
     this.hubLastSafe = { x: this.hubSpawn.x, y: baseY, z: this.hubSpawn.z };
     return {
       spawn: this.hubSpawn,
@@ -504,6 +522,7 @@ MB.World = {
       lift: this.hubLift || [],
       elevator: this.hubElevator || null,
       spectatorButton: this.hubSpectatorButton || null,
+      veteranButton: this.hubVeteranButton || null,
       secretUnlocked: level !== 1
         ? false
         : normalCleared >= (MB.Data.story.length + MB.Data.portals.length - 2),
@@ -1407,12 +1426,27 @@ MB.World = {
   },
 
   // Видимость арены: 1 — норма, меньше — гуще туман (буран, чернила).
+  // Нижний предел 0.02 нужен для фиолетового тумана Убийцы Края.
   setVisibility(level) {
-    const target = MB.Utils.clamp(level == null ? 1 : level, 0.18, 3);
+    const target = MB.Utils.clamp(level == null ? 1 : level, 0.02, 3);
     this.visibility = target;
     if (!this.scene || !this.theme) return;
     const base = this.theme.fogDensity || 0.006;
     this.scene.fogDensity = base / target;
+  },
+
+  // Цвет тумана (фиолетовый туман Убийцы Края). null — вернуть исходный.
+  setFogTint(color) {
+    if (!this.scene) return;
+    if (color) {
+      if (this._fogTintSaved == null) {
+        this._fogTintSaved = this.scene.fogColor ? this.scene.fogColor.clone() : null;
+      }
+      this.scene.fogColor = BABYLON.Color3.FromHexString(color);
+    } else if (this._fogTintSaved) {
+      this.scene.fogColor = this._fogTintSaved;
+      this._fogTintSaved = null;
+    }
   },
 
   // ---------- Декор арен второго и третьего этажей ----------
