@@ -1023,6 +1023,7 @@ MB.Game = {
     }
     MB.UI.update(dt);
     if (MB.Winter && MB.Winter.active) MB.Winter.update(dt);
+    if (MB.Input.pressedOnce('F8') && this.adminActive()) this.toggleWinter();
     if (MB.Multiplayer && MB.Multiplayer.active) MB.Multiplayer.tick(dt);
     switch (this.state) {
       case 'intro':
