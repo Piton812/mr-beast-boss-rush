@@ -61,6 +61,12 @@ const server = http.createServer(function (req, res) {
     return res.end(body);
   }
 
+  // Открыть экран мультиплеера по короткому адресу.
+  if (urlPath === '/multiplayer' || urlPath === '/mp') {
+    res.writeHead(302, { Location: '/?mp=1', 'Cache-Control': 'no-store' });
+    return res.end('Переход: /?mp=1');
+  }
+
   const rel = path.normalize(urlPath).replace(/^([/\\])+/, '');
   const file = path.join(ROOT, rel);
 
@@ -527,12 +533,16 @@ server.listen(PORT, '0.0.0.0', function () {
   console.log('   запустите open_firewall.bat от имени администратора.');
   console.log('   Ctrl+C или закрыть окно — остановить сервер');
   console.log('  ==============================================');
+  console.log('   МУЛЬТИПЛЕЕР: ' + url + '?mp=1');
+  console.log('   Лобби живут, пока открыто это окно.');
+  console.log('  ==============================================');
   console.log('');
 
   if (process.env.LAN === '0') return;
+  const openUrl = process.env.MP_OPEN === '1' ? url + '?mp=1' : url;
   const cmd = process.platform === 'win32'
-    ? 'start "" "' + url + '"'
-    : (process.platform === 'darwin' ? 'open "' + url + '"' : 'xdg-open "' + url + '"');
+    ? 'start "" "' + openUrl + '"'
+    : (process.platform === 'darwin' ? 'open "' + openUrl + '"' : 'xdg-open "' + openUrl + '"');
   exec(cmd, function (error) {
     if (error) console.log('Открой браузер вручную: ' + url);
   });

@@ -25,23 +25,48 @@ MB.Multiplayer = {
 
   el(id) { return document.getElementById(id); },
 
+  // Приводит адрес сервера к ws:// или wss://.
+  normalizeServer(value) {
+    let text = String(value == null ? '' : value).trim();
+    if (!text) return '';
+    if (text.indexOf('http://') === 0) text = 'ws://' + text.slice(7);
+    else if (text.indexOf('https://') === 0) text = 'wss://' + text.slice(8);
+    else if (text.indexOf('ws://') !== 0 && text.indexOf('wss://') !== 0) {
+      text = 'ws://' + text;
+    }
+    return text.replace(/\/+$/, '');
+  },
+
+  // Сервер по умолчанию: тот же origin, если страницу отдаёт наш server.js.
   defaultServer() {
     try {
-      if ((location.protocol === 'http:' || location.protocol === 'https:') && location.port) {
-        return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+      const proto = location.protocol;
+      if ((proto === 'http:' || proto === 'https:') && location.port) {
+        return (proto === 'https:' ? 'wss://' : 'ws://') + location.host;
       }
+      if (proto === 'file:') return 'ws://localhost:8091';
     } catch (e) { /* пусто */ }
-    return 'ws://localhost:8091';
+    // https-страница без порта (GitHub Pages): ws://localhost браузер заблокирует.
+    return '';
+  },
+
+  // Смешанный контент: https-страница не может открыть ws://.
+  mixedBlocked(target) {
+    try {
+      return location.protocol === 'https:' && String(target || '').indexOf('ws://') === 0;
+    } catch (e) {
+      return false;
+    }
   },
 
   loadPrefs() {
     try {
       this.name = localStorage.getItem('mb_mp_name') || 'Игрок';
       const saved = localStorage.getItem('mb_mp_server');
-      this.url = saved || this.defaultServer();
+      this.url = this.normalizeServer(saved || this.defaultServer());
     } catch (e) {
       this.name = 'Игрок';
-      this.url = this.defaultServer();
+      this.url = this.normalizeServer(this.defaultServer());
     }
   },
 
@@ -52,14 +77,51 @@ MB.Multiplayer = {
     } catch (e) { /* приватный режим */ }
   },
 
-  status(text) {
+  status(text, kind) {
     this.statusText = text;
     const node = this.el('mp-status');
-    if (node) node.textContent = text;
+    if (!node) return;
+    node.textContent = text;
+    node.classList.remove('is-good', 'is-bad');
+    if (kind === 'good') node.classList.add('is-good');
+    else if (kind === 'bad') node.classList.add('is-bad');
+  },
+
+  // Ссылка, по которой открывается эта же игра с экраном лобби.
+  localPageUrl() {
+    try {
+      if ((location.protocol === 'http:' || location.protocol === 'https:') && location.port) {
+        return location.origin + '/?mp=1';
+      }
+    } catch (e) { /* пусто */ }
+    return 'http://localhost:8091/?mp=1';
+  },
+
+  copyServerLink() {
+    const text = this.localPageUrl();
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text);
+      }
+    } catch (e) { /* пусто */ }
+    if (MB.UI && MB.UI.toast) MB.UI.toast('СКОПИРОВАНО: ' + text, 'info');
+  },
+
+  hintNoServer() {
+    this.status('СЕРВЕР НЕ ЗАПУЩЕН · ЗАПУСТИ start_multiplayer.bat И ОТКРОЙ ' +
+      this.localPageUrl(), 'bad');
   },
 
   open() {
     this.loadPrefs();
+    try {
+      const params = new URLSearchParams(location.search);
+      const fromUrl = params.get('server');
+      if (fromUrl) {
+        this.url = this.normalizeServer(fromUrl);
+        this.savePrefs();
+      }
+    } catch (e) { /* пусто */ }
     this.bindUi();
     MB.UI.show('mp');
     MB.Player.setMode('none');
@@ -68,13 +130,25 @@ MB.Multiplayer = {
     MB.Input.unlock();
     this.fillBossSelect();
     const server = this.el('mp-server');
-    if (server) server.value = this.url;
+    if (server) server.value = this.url || 'ws://localhost:8091';
     const name = this.el('mp-name');
     if (name) name.value = this.name;
     this.renderLobby();
     this.renderLobbies();
-    if (!this.connected) this.connect(this.url);
-    else this.send({ t: 'list' });
+    if (this.connected) {
+      this.send({ t: 'list' });
+      return;
+    }
+    if (!this.url) {
+      this.hintNoServer();
+      return;
+    }
+    if (this.mixedBlocked(this.url)) {
+      this.status('БРАУЗЕР БЛОКИРУЕТ ws:// ИЗ https-СТРАНИЦЫ · ' +
+        'ОТКРОЙ http://localhost:8091/?mp=1', 'bad');
+      return;
+    }
+    this.connect(this.url);
   },
 
   close() {
@@ -83,9 +157,14 @@ MB.Multiplayer = {
 
   connect(url) {
     if (this.connecting) return;
-    const target = String(url || '').trim();
+    const target = this.normalizeServer(url);
     if (!target) {
-      this.status('УКАЖИ АДРЕС СЕРВЕРА (ws://host:8091)');
+      this.hintNoServer();
+      return;
+    }
+    if (this.mixedBlocked(target)) {
+      this.status('БРАУЗЕР БЛОКИРУЕТ ws:// ИЗ https-СТРАНИЦЫ · ' +
+        'ОТКРОЙ http://localhost:8091/?mp=1', 'bad');
       return;
     }
     this.url = target;
@@ -97,29 +176,45 @@ MB.Multiplayer = {
       ws = new WebSocket(target);
     } catch (error) {
       this.connecting = false;
-      this.status('НЕ УДАЛОСЬ ПОДКЛЮЧИТЬСЯ: ' + error.message);
+      this.status('НЕВЕРНЫЙ АДРЕС: ' + error.message, 'bad');
       return;
     }
+    const self = this;
+    const timer = setTimeout(function () {
+      if (self.connected) return;
+      self.connecting = false;
+      try { ws.close(); } catch (e) { /* пусто */ }
+      self.hintNoServer();
+    }, 6000);
     this.ws = ws;
-    ws.onopen = () => {
-      this.connecting = false;
-      this.connected = true;
-      this.status('ПОДКЛЮЧЕНО: ' + target);
-      this.send({ t: 'hello', name: this.name });
+    ws.onopen = function () {
+      clearTimeout(timer);
+      self.connecting = false;
+      self.connected = true;
+      self.status('ПОДКЛЮЧЕНО: ' + target, 'good');
+      self.send({ t: 'hello', name: self.name });
     };
-    ws.onmessage = (event) => this.handle(event.data);
-    ws.onerror = () => {
-      this.connecting = false;
-      this.status('ОШИБКА СОЕДИНЕНИЯ — ЗАПУСТИ server.js');
+    ws.onmessage = function (event) { self.handle(event.data); };
+    ws.onerror = function () {
+      clearTimeout(timer);
+      self.connecting = false;
+      if (!self.connected) {
+        self.status('ОШИБКА СОЕДИНЕНИЯ · СЕРВЕР НЕ ЗАПУЩЕН ИЛИ АДРЕС НЕВЕРНЫЙ', 'bad');
+      }
     };
-    ws.onclose = () => {
-      this.connecting = false;
-      const was = this.connected;
-      this.connected = false;
-      this.lobby = null;
-      this.you = null;
-      this.renderLobby();
-      this.status('СОЕДИНЕНИЕ ЗАКРЫТО' + (was ? ' — ПЕРЕПОДКЛЮЧИСЬ' : ''));
+    ws.onclose = function (event) {
+      clearTimeout(timer);
+      self.connecting = false;
+      const was = self.connected;
+      self.connected = false;
+      self.lobby = null;
+      self.you = null;
+      self.renderLobby();
+      if (was) {
+        self.status('СОЕДИНЕНИЕ ЗАКРЫТО (' + (event.code || 1006) + ') — ПЕРЕПОДКЛЮЧИСЬ', 'bad');
+      } else {
+        self.hintNoServer();
+      }
     };
   },
 
@@ -169,6 +264,7 @@ MB.Multiplayer = {
     click('btn-mp-start', function () { self.startMatch(); });
     click('btn-mp-chat', function () { self.sendChat(); });
     click('btn-mp-close', function () { self.close(); });
+    click('btn-mp-copy', function () { self.copyServerLink(); });
     const chat = this.el('mp-chat-input');
     if (chat) {
       chat.addEventListener('keydown', function (event) {
@@ -182,7 +278,8 @@ MB.Multiplayer = {
 
   createFromForm() {
     if (!this.connected) {
-      MB.UI.toast('СНАЧАЛА ПОДКЛЮЧИСЬ К СЕРВЕРУ', 'warn');
+      this.hintNoServer();
+      MB.UI.toast('СНАЧАЛА ЗАПУСТИ СЕРВЕР И ПОДКЛЮЧИСЬ', 'warn');
       return;
     }
     const name = this.el('mp-create-name');

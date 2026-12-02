@@ -470,6 +470,17 @@
           <button type="button" id="btn-mp-connect" class="btn btn-primary">ПОДКЛЮЧИТЬСЯ</button>
         </div>
 
+        <div class="mp-help">
+          <b>НЕТ СЕРВЕРА? С GITHUB PAGES МУЛЬТИПЛЕЕР НЕ ЗАПУСТИТСЯ.</b>
+          <ol>
+            <li>Запусти <code>start_multiplayer.bat</code> (или <code>node server.js</code>).</li>
+            <li>Открой <code>http://localhost:8091/?mp=1</code> — экран лобби откроется сразу.</li>
+            <li>Телефон и друзья: <code>http://IP-компьютера:8091/?mp=1</code> (IP печатает сервер).</li>
+            <li>Через интернет: туннель на порт 8091 — адрес будет <code>wss://…</code>.</li>
+          </ol>
+          <button type="button" id="btn-mp-copy" class="btn btn-ghost mp-mini">СКОПИРОВАТЬ ССЫЛКУ</button>
+        </div>
+
         <div class="mp-body">
           <div class="mp-left">
             <div class="mp-head">

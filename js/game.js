@@ -138,6 +138,10 @@ MB.Game = {
         self.enterHub();
       }
       if (params.get('weapon') === 'bow') MB.Player.setWeapon('bow');
+      if (params.get('mp') === '1' && MB.Multiplayer) {
+        self.goMenu();
+        MB.Multiplayer.open();
+      }
     }, 250);
 
     document.documentElement.setAttribute('data-mb-ready', '1');

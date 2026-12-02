@@ -2820,6 +2820,42 @@ body.is-winter {
 
 .mp-create .note { margin: 0; font-size: 10px; }
 
+.mp-status.is-good { color: #3ddc84; }
+.mp-status.is-bad { color: #ff8a8a; }
+
+.mp-help {
+  padding: 10px 12px;
+  border: 1px dashed rgba(142, 240, 255, 0.4);
+  border-radius: 12px;
+  background: rgba(8, 20, 30, 0.55);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.mp-help b {
+  display: block;
+  margin-bottom: 4px;
+  color: #ffd400;
+  letter-spacing: 0.04em;
+}
+
+.mp-help ol {
+  margin: 0 0 8px 18px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: #d6e2ee;
+}
+
+.mp-help code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.09);
+  color: #8ef0ff;
+  font-size: 10px;
+}
+
 .mp-lobby {
   display: flex;
   flex-direction: column;
