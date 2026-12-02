@@ -13,6 +13,9 @@ const { exec } = require('child_process');
 
 const ROOT = __dirname;
 const PORT = Number(process.env.PORT) || 8091;
+let activePort = PORT;
+let portTries = 0;
+const MAX_PORT_TRIES = 10;
 
 // Все IPv4-адреса компьютера в локальной сети (для телефона по Wi-Fi).
 function lanAddresses() {
@@ -43,14 +46,25 @@ const server = http.createServer(function (req, res) {
   let urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
   if (urlPath === '/' || urlPath === '') urlPath = '/index.html';
 
+  // Проверка живости сервера (для лаунчера и диагностики).
+  if (urlPath === '/health') {
+    const body = JSON.stringify({ ok: true, mp: true, port: activePort });
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Access-Control-Allow-Origin': '*'
+    });
+    return res.end(body);
+  }
+
   // Служебный адрес: список ссылок для телефона.
   if (urlPath === '/info') {
     const lan = lanAddresses();
     const body = JSON.stringify({
-      port: PORT,
+      port: activePort,
       ips: lan,
       urls: lan.map(function (item) {
-        return 'http://' + item.address + ':' + PORT + '/';
+        return 'http://' + item.address + ':' + activePort + '/';
       })
     }, null, 2);
     res.writeHead(200, {
@@ -514,22 +528,29 @@ setInterval(function () {
   });
 }, Math.round(1000 / STATE_HZ));
 
-server.listen(PORT, '0.0.0.0', function () {
-  const url = 'http://localhost:' + PORT + '/';
+function startListening(port) {
+  activePort = port;
+  server.listen(port);
+}
+
+server.on('listening', function () {
+  const url = 'http://127.0.0.1:' + activePort + '/';
+  const pretty = 'http://localhost:' + activePort + '/';
   const lan = lanAddresses();
   console.log('');
   console.log('  ==============================================');
   console.log('   MR BEAST: БОСС-РАШ — запущен');
   console.log('   ' + url);
+  console.log('   ' + pretty);
   if (lan.length) {
     console.log('   --- С телефон (та же Wi-Fi сеть) ---');
     lan.forEach(function (item) {
-      console.log('   http://' + item.address + ':' + PORT + '/   (' + item.name + ')');
+      console.log('   http://' + item.address + ':' + activePort + '/   (' + item.name + ')');
     });
   } else {
     console.log('   Локальная сеть не найдена: подключите Wi-Fi/Ethernet.');
   }
-  console.log('   Если телефон не открывает — разрешите порт ' + PORT + ':');
+  console.log('   Если телефон не открывает — разрешите порт ' + activePort + ':');
   console.log('   запустите open_firewall.bat от имени администратора.');
   console.log('   Ctrl+C или закрыть окно — остановить сервер');
   console.log('  ==============================================');
@@ -544,15 +565,24 @@ server.listen(PORT, '0.0.0.0', function () {
     ? 'start "" "' + openUrl + '"'
     : (process.platform === 'darwin' ? 'open "' + openUrl + '"' : 'xdg-open "' + openUrl + '"');
   exec(cmd, function (error) {
-    if (error) console.log('Открой браузер вручную: ' + url);
+    if (error) console.log('Открой браузер вручную: ' + openUrl);
   });
 });
 
 server.on('error', function (error) {
+  if (error.code === 'EADDRINUSE' && portTries < MAX_PORT_TRIES) {
+    portTries += 1;
+    const next = activePort + 1;
+    console.log('Порт ' + activePort + ' занят — пробую ' + next + '…');
+    setTimeout(function () { startListening(next); }, 200);
+    return;
+  }
   if (error.code === 'EADDRINUSE') {
-    console.error('Порт ' + PORT + ' занят. Закрой другое окно или запусти: set PORT=8092 & node server.js');
+    console.error('Все порты ' + PORT + '…' + activePort + ' заняты. Закрой другие окна сервера.');
   } else {
     console.error(error);
   }
   process.exit(1);
 });
+
+startListening(PORT);

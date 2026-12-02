@@ -44,7 +44,7 @@ MB.Multiplayer = {
       if ((proto === 'http:' || proto === 'https:') && location.port) {
         return (proto === 'https:' ? 'wss://' : 'ws://') + location.host;
       }
-      if (proto === 'file:') return 'ws://localhost:8091';
+      if (proto === 'file:') return 'ws://127.0.0.1:8091';
     } catch (e) { /* пусто */ }
     // https-страница без порта (GitHub Pages): ws://localhost браузер заблокирует.
     return '';
@@ -94,7 +94,7 @@ MB.Multiplayer = {
         return location.origin + '/?mp=1';
       }
     } catch (e) { /* пусто */ }
-    return 'http://localhost:8091/?mp=1';
+    return 'http://127.0.0.1:8091/?mp=1';
   },
 
   copyServerLink() {
@@ -108,8 +108,8 @@ MB.Multiplayer = {
   },
 
   hintNoServer() {
-    this.status('СЕРВЕР НЕ ЗАПУЩЕН · ЗАПУСТИ start_multiplayer.bat И ОТКРОЙ ' +
-      this.localPageUrl(), 'bad');
+    this.status('СЕРВЕР НЕ ЗАПУЩЕН · ЗАПУСТИ start_multiplayer.bat — АДРЕС БУДЕТ В ЕГО ОКНЕ ' +
+      '(обычно ' + this.localPageUrl() + ')', 'bad');
   },
 
   open() {
@@ -130,7 +130,7 @@ MB.Multiplayer = {
     MB.Input.unlock();
     this.fillBossSelect();
     const server = this.el('mp-server');
-    if (server) server.value = this.url || 'ws://localhost:8091';
+    if (server) server.value = this.url || 'ws://127.0.0.1:8091';
     const name = this.el('mp-name');
     if (name) name.value = this.name;
     this.renderLobby();
@@ -145,7 +145,7 @@ MB.Multiplayer = {
     }
     if (this.mixedBlocked(this.url)) {
       this.status('БРАУЗЕР БЛОКИРУЕТ ws:// ИЗ https-СТРАНИЦЫ · ' +
-        'ОТКРОЙ http://localhost:8091/?mp=1', 'bad');
+        'ОТКРОЙ http://127.0.0.1:8091/?mp=1', 'bad');
       return;
     }
     this.connect(this.url);
@@ -164,7 +164,7 @@ MB.Multiplayer = {
     }
     if (this.mixedBlocked(target)) {
       this.status('БРАУЗЕР БЛОКИРУЕТ ws:// ИЗ https-СТРАНИЦЫ · ' +
-        'ОТКРОЙ http://localhost:8091/?mp=1', 'bad');
+        'ОТКРОЙ http://127.0.0.1:8091/?mp=1', 'bad');
       return;
     }
     this.url = target;

@@ -462,7 +462,7 @@
 
         <div class="mp-connect">
           <label class="opt"><span>Сервер (ws:// или wss://)</span>
-            <input type="text" id="mp-server" placeholder="ws://localhost:8091" autocomplete="off">
+            <input type="text" id="mp-server" placeholder="ws://127.0.0.1:8091" autocomplete="off">
           </label>
           <label class="opt"><span>Ник</span>
             <input type="text" id="mp-name" maxlength="16" autocomplete="off" value="Игрок">
@@ -473,10 +473,12 @@
         <div class="mp-help">
           <b>НЕТ СЕРВЕРА? С GITHUB PAGES МУЛЬТИПЛЕЕР НЕ ЗАПУСТИТСЯ.</b>
           <ol>
-            <li>Запусти <code>start_multiplayer.bat</code> (или <code>node server.js</code>).</li>
-            <li>Открой <code>http://localhost:8091/?mp=1</code> — экран лобби откроется сразу.</li>
+            <li>Запусти <code>start_multiplayer.bat</code> (или <code>node server.js</code>) и не закрывай окно.</li>
+            <li>Сервер сам откроет <code>http://127.0.0.1:8091/?mp=1</code> — экран лобби появится сразу.</li>
+            <li>Пишет «нет интернета»? Сервер не запущен или занят порт: точный адрес будет в окне сервера (8091 → 8092 → 8093).</li>
             <li>Телефон и друзья: <code>http://IP-компьютера:8091/?mp=1</code> (IP печатает сервер).</li>
             <li>Через интернет: туннель на порт 8091 — адрес будет <code>wss://…</code>.</li>
+            <li>Нет папки с игрой? <a href="https://github.com/Piton812/mr-beast-boss-rush/archive/refs/heads/main.zip" target="_blank" rel="noopener">СКАЧАТЬ ZIP</a>, распаковать и запустить <code>start_multiplayer.bat</code>.</li>
           </ol>
           <button type="button" id="btn-mp-copy" class="btn btn-ghost mp-mini">СКОПИРОВАТЬ ССЫЛКУ</button>
         </div>

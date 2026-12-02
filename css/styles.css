@@ -2856,6 +2856,11 @@ body.is-winter {
   font-size: 10px;
 }
 
+.mp-help a {
+  color: #8ef0ff;
+  text-decoration: underline;
+}
+
 .mp-lobby {
   display: flex;
   flex-direction: column;
