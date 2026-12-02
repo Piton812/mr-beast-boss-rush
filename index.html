@@ -102,7 +102,7 @@
         <p class="tagline">ЧЕЛЛЕНДЖ: $10 000 ЗА КАЖДОГО БОССА</p>
         <p class="lead">
           Победи дракона, Левиафана и семь порталов. Затем откроется
-          второй этаж Карла: Дёрновая армия и Ба-робот. Максимум — $120 000.
+          второй этаж Карла: Дёрновая армия и трафик-робот. Максимум — $250 000.
         </p>
 
         <button type="button" id="btn-start" class="btn btn-primary btn-big">ПРИНЯТЬ ВЫЗОВ</button>
@@ -132,6 +132,9 @@
         <button type="button" id="btn-inventory" class="btn btn-ghost btn-inventory">
           ИНВЕНТАРЬ
         </button>
+        <button type="button" id="btn-mp" class="btn btn-ghost btn-inventory">
+          МУЛЬТИПЛЕЕР
+        </button>
 
         <div class="menu-columns">
           <div class="panel">
@@ -140,7 +143,7 @@
               <li>Сюжетный босс — Огненный дракон.</li>
               <li>Дальше хаб из 7 порталов: порядок любой.</li>
               <li>После всех 10 боссов открывается второй этаж Карла.</li>
-              <li>На этаже Карла: 100 дёрнов и Ба-робот; дальше — COMING SOON.</li>
+              <li>На этаже Карла: 100 дёрнов и трафик-робот.</li>
               <li>В главном меню — кейсы за забранные деньги.</li>
               <li>Кнопка «Забрать деньги и уйти» доступна всегда.</li>
               <li>Одна попытка на забег. Смерть сразу сжигает деньги на кону.</li>
@@ -364,6 +367,14 @@
           <div class="admin-toggles">
             <label class="opt opt-check"><input type="checkbox" id="admin-auto-potions"> Авто-зелья</label>
             <label class="opt opt-check"><input type="checkbox" id="admin-flight"> Полёт</label>
+            <label class="opt opt-check"><input type="checkbox" id="admin-winter"> Зима (абьюз)</label>
+          </div>
+          <div class="admin-winter">
+            <div class="admin-cases-head">
+              <span>АДМИН-АБЬЮЗ: ЗИМА</span>
+              <button type="button" id="btn-admin-storm" class="btn btn-ghost admin-case-reset">СНЕЖНЫЙ ШТОРМ</button>
+            </div>
+            <p class="note">Только для создателя. Снегопад, лёд, заморозка боссов и урон сосульками.</p>
           </div>
           <div class="admin-cases">
             <div class="admin-cases-head">
@@ -413,6 +424,7 @@
   <div id="underwater-tint" class="underwater-tint"></div>
   <div id="damage-flash" class="damage-flash"></div>
   <div id="fx" class="fx"></div>
+  <div id="snow-overlay" class="snow-overlay" aria-hidden="true"></div>
   <div id="toasts" class="toasts"></div>
   <pre id="debug" class="debug" hidden></pre>
 
@@ -440,6 +452,69 @@
       }
     }, 10000);
   </script>
+
+    <!-- ===================== МУЛЬТИПЛЕЕР ===================== -->
+    <section id="screen-mp" class="screen modal">
+      <div class="card mp-wrap">
+        <p class="eyebrow">СЕТЕВАЯ ИГРА · КООПЕРАТИВ</p>
+        <h2>МУЛЬТИПЛЕЕР</h2>
+        <p id="mp-status" class="note mp-status">НЕ ПОДКЛЮЧЕНО</p>
+
+        <div class="mp-connect">
+          <label class="opt"><span>Сервер (ws:// или wss://)</span>
+            <input type="text" id="mp-server" placeholder="ws://localhost:8091" autocomplete="off">
+          </label>
+          <label class="opt"><span>Ник</span>
+            <input type="text" id="mp-name" maxlength="16" autocomplete="off" value="Игрок">
+          </label>
+          <button type="button" id="btn-mp-connect" class="btn btn-primary">ПОДКЛЮЧИТЬСЯ</button>
+        </div>
+
+        <div class="mp-body">
+          <div class="mp-left">
+            <div class="mp-head">
+              <span>ЛОББИ</span>
+              <button type="button" id="btn-mp-refresh" class="btn btn-ghost mp-mini">ОБНОВИТЬ</button>
+            </div>
+            <div id="mp-lobbies" class="mp-list"></div>
+
+            <div class="mp-create">
+              <h3>СОЗДАТЬ ЛОББИ</h3>
+              <input type="text" id="mp-create-name" maxlength="24" placeholder="Название лобби" autocomplete="off">
+              <input type="password" id="mp-create-pass" maxlength="32" placeholder="Пароль (пусто = открытое)" autocomplete="off">
+              <label class="opt"><span>Игроков</span>
+                <input type="number" id="mp-create-max" min="2" max="8" step="1" value="4">
+              </label>
+              <button type="button" id="btn-mp-create" class="btn btn-primary">СОЗДАТЬ</button>
+              <p class="note">С паролем лобби закрытое: войти можно только по паролю.</p>
+            </div>
+          </div>
+
+          <div class="mp-right">
+            <div id="mp-lobby-panel" class="mp-lobby is-hidden">
+              <h3 id="mp-lobby-title">ЛОББИ</h3>
+              <div id="mp-players" class="mp-players"></div>
+              <div id="mp-host-controls" class="mp-host is-hidden">
+                <label class="opt"><span>Босс</span>
+                  <select id="mp-boss"></select>
+                </label>
+                <button type="button" id="btn-mp-start" class="btn btn-primary">НАЧАТЬ БОЙ</button>
+              </div>
+              <button type="button" id="btn-mp-leave" class="btn btn-ghost">ВЫЙТИ ИЗ ЛОББИ</button>
+            </div>
+            <div id="mp-chat" class="mp-chat is-hidden"></div>
+            <div class="mp-chat-row">
+              <input type="text" id="mp-chat-input" maxlength="140" placeholder="Сообщение" autocomplete="off">
+              <button type="button" id="btn-mp-chat" class="btn btn-ghost mp-mini">→</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button type="button" id="btn-mp-close" class="btn btn-ghost">ЗАКРЫТЬ</button>
+        </div>
+      </div>
+    </section>
 
     <!-- ===================== РЕЖИМ БОЛЕЛЬЩИКА ===================== -->
     <section id="screen-spectator" class="screen modal">
@@ -531,6 +606,7 @@
   <script src="js/cases.js"></script>
   <script src="js/team.js"></script>
   <script src="js/classes.js"></script>
+  <script src="js/winter.js"></script>
   <script src="js/items.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/input.js"></script>
@@ -543,6 +619,7 @@
   <script src="js/bossai_core.js"></script>
   <script src="js/bossai_behaviors.js"></script>
   <script src="js/spectator.js"></script>
+  <script src="js/multiplayer.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/game.js"></script></body>
 </html>

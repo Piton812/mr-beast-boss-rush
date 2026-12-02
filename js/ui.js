@@ -79,6 +79,7 @@ MB.UI = {
     });
     click('btn-case-close', function () { self.hideCase(); });
     click('btn-inventory', function () { if (self.callbacks.onInventory) self.callbacks.onInventory(); });
+    click('btn-mp', function () { if (self.callbacks.onMultiplayer) self.callbacks.onMultiplayer(); });
     click('btn-hub-inventory', function () {
       if (self.callbacks.onHubInventory) self.callbacks.onHubInventory();
     });
@@ -103,6 +104,9 @@ MB.UI = {
     });
     click('btn-admin-case-reset', function () {
       if (self.callbacks.onAdminCaseReset) self.callbacks.onAdminCaseReset();
+    });
+    click('btn-admin-storm', function () {
+      if (self.callbacks.onWinterStorm) self.callbacks.onWinterStorm();
     });
     click('btn-admin-money', function () {
       const input = self.el('admin-money-amount');
@@ -230,7 +234,7 @@ MB.UI = {
   },
 
   show(name) {
-    const screens = ['menu', 'intro', 'victory', 'hub', 'pause', 'dead', 'final'];
+    const screens = ['menu', 'intro', 'victory', 'hub', 'pause', 'dead', 'final', 'mp'];
     screens.forEach(function (key) {
       const node = MB.UI.el('screen-' + key);
       if (node) node.classList.toggle('is-active', key === name);
@@ -248,7 +252,7 @@ MB.UI = {
 
   // Чистая кат-сцена: без карточки интро, HUD и сенсорных кнопок.
   showCinematic() {
-    const screens = ['menu', 'intro', 'victory', 'hub', 'pause', 'dead', 'final'];
+    const screens = ['menu', 'intro', 'victory', 'hub', 'pause', 'dead', 'final', 'mp'];
     screens.forEach(function (key) {
       const node = MB.UI.el('screen-' + key);
       if (node) node.classList.remove('is-active');
@@ -1192,6 +1196,11 @@ MB.UI = {
     if (!on) this.hideAdmin();
   },
 
+  setWinterButton(on) {
+    const box = this.el('admin-winter');
+    if (box) box.checked = !!on;
+  },
+
   showAdmin(admin) {
     if (MB.Game && !MB.Game.adminOwner) return;
     this.admin = admin || this.admin;
@@ -1256,6 +1265,8 @@ MB.UI = {
     if (auto) auto.checked = !!a.autoPotions;
     const flight = this.el('admin-flight');
     if (flight) flight.checked = !!a.flight;
+    const winter = this.el('admin-winter');
+    if (winter) winter.checked = !!a.winter;
 
     const profile = (MB.Game && MB.Game.profile) || this.profile || null;
     const loadout = (profile && profile.loadout) || {};
@@ -1444,6 +1455,7 @@ MB.UI = {
       potions: value('admin-potions', 5),
       autoPotions: checked('admin-auto-potions'),
       flight: checked('admin-flight'),
+      winter: checked('admin-winter'),
       caseChances: this.readAdminCaseChances(),
       gear: gear
     };

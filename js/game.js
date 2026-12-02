@@ -14,6 +14,7 @@ MB.Game = {
   canvas: null,
 
   state: 'boot',
+  mp: false,
   hubInventoryOpen: false,
   elevatorOpen: false,
   run: null,
@@ -294,10 +295,12 @@ MB.Game = {
       onAdminApply: function (data) { self.applyAdminPanel(data); },
       onAdminReset: function () { self.resetAdmin(); },
       onAdminCaseReset: function () { self.resetCaseChances(); },
+      onWinterStorm: function () { self.winterStorm(); },
       onAdminAddMoney: function (amount) { self.adminAddMoney(amount); },
       onAdminEquipBest: function () { self.adminEquipBest(); },
       onTeamBuy: function (id) { self.hireTeam(id); },
-      onClassEquip: function (id) { self.equipClass(id); }
+      onClassEquip: function (id) { self.equipClass(id); },
+      onMultiplayer: function () { self.openMultiplayer(); }
     });
   },
 
@@ -441,6 +444,7 @@ MB.Game = {
     this.adminOwnerKnown = true;
     this.applyCaseChances();
     this.applyAdminToPlayer();
+    this.applyWinterSetting();
     if (MB.UI) {
       MB.UI.setAdminOwner(true);
       MB.UI.setAdmin(this.admin);
@@ -454,7 +458,7 @@ MB.Game = {
   adminDefaults() {
     return {
       speed: 1, damage: 1, bossDamage: 1, potions: 5,
-      autoPotions: false, flight: false, caseChances: {}
+      autoPotions: false, flight: false, winter: false, caseChances: {}
     };
   },
 
@@ -494,6 +498,7 @@ MB.Game = {
       this.admin.potions = MB.Utils.clamp(parseInt(data.potions, 10) || 0, 0, 99);
       this.admin.autoPotions = !!data.autoPotions;
       this.admin.flight = !!data.flight;
+      this.admin.winter = !!data.winter;
       this.admin.caseChances = this.sanitizeCaseChances(data.caseChances);
     } catch (e) {
       this.admin = this.adminDefaults();
@@ -518,6 +523,7 @@ MB.Game = {
       p.adminPotions = 0;
       p.adminAutoPotions = false;
       p.adminFlight = false;
+      if (MB.Winter && MB.Winter.active) MB.Winter.disable(true);
       return;
     }
     p.speedMul = this.admin.speed == null ? 1 : this.admin.speed;
@@ -567,6 +573,7 @@ MB.Game = {
       potions: MB.Utils.clamp(parseInt(d.potions, 10) || 0, 0, 99),
       autoPotions: !!d.autoPotions,
       flight: !!d.flight,
+      winter: !!d.winter,
       caseChances: this.sanitizeCaseChances(
         d.caseChances == null ? this.admin.caseChances : d.caseChances)
     };
@@ -581,6 +588,7 @@ MB.Game = {
     this.persistProfile();
     MB.Cases.applyLoadout(MB.Player, this.profile);
     this.applyAdminToPlayer();
+    this.applyWinterSetting();
     MB.UI.setProfile(this.profile);
     MB.UI.setAdmin(this.admin);
     MB.UI.renderInventory(this.profile);
@@ -605,6 +613,48 @@ MB.Game = {
     this.applyCaseChances();
     MB.UI.setAdmin(this.admin);
     MB.UI.toast('Шансы кейсов сброшены', 'info');
+  },
+
+  // Мультиплеер: экран лобби.
+  openMultiplayer() {
+    if (this.state !== 'menu') return;
+    if (!MB.Multiplayer) {
+      MB.UI.toast('МУЛЬТИПЛЕЕР НЕДОСТУПЕН', 'warn');
+      return;
+    }
+    MB.Multiplayer.open();
+  },
+
+  // Зимний админ-абьюз: доступен только владельцу.
+  applyWinterSetting() {
+    if (!MB.Winter) return;
+    if (this.adminActive() && this.admin && this.admin.winter) MB.Winter.enable(true);
+    else MB.Winter.disable(true);
+  },
+
+  toggleWinter() {
+    if (!this.adminActive()) {
+      MB.UI.toast('ЗИМА — ТОЛЬКО ДЛЯ ВЛАДЕЛЬЦА', 'warn');
+      return;
+    }
+    const on = MB.Winter ? MB.Winter.toggle() : false;
+    this.admin.winter = !!on;
+    this.persistAdmin();
+    MB.UI.setAdmin(this.admin);
+  },
+
+  winterStorm() {
+    if (!this.adminActive()) {
+      MB.UI.toast('ЗИМА — ТОЛЬКО ДЛЯ ВЛАДЕЛЬЦА', 'warn');
+      return;
+    }
+    if (!MB.Winter) return;
+    MB.Winter.storm();
+    if (MB.Winter.isActive()) {
+      this.admin.winter = true;
+      this.persistAdmin();
+      MB.UI.setAdmin(this.admin);
+    }
   },
 
   // Надеть/снять класс: активным может быть только один.
@@ -730,6 +780,61 @@ MB.Game = {
     this.startBoss('fire_dragon');
   },
 
+  // ---------- Мультиплеер ----------
+  startMpBoss(bossId) {
+    MB.Audio.init();
+    if (MB.Audio.forceResume) MB.Audio.forceResume();
+    this.run = MB.Rules.createRun();
+    this.run.startedAt = Date.now();
+    this.run.mp = true;
+    this.mp = true;
+    this.startBoss(bossId);
+  },
+
+  onMpBossDeath(boss) {
+    this.setState('victory');
+    MB.Input.setEnabled(false);
+    MB.Input.setLook(false);
+    MB.Input.unlock();
+    MB.Player.setMode('none');
+    MB.UI.setCrosshair(false);
+    MB.UI.showBossBar(false);
+    MB.UI.setDarkness(0);
+    MB.UI.prompt('');
+    MB.Effects.shake(0.9);
+    MB.Effects.burst(boss.root.position, boss.def.accent, 2);
+    MB.Audio.stopMusic();
+    MB.Audio.sfx('victory');
+    MB.UI.toast('БОСС ПОВЕРЖЕН КОМАНДОЙ!', 'good');
+  },
+
+  exitMpMatch() {
+    this.mp = false;
+    if (this.boss) {
+      this.boss.dispose();
+      this.boss = null;
+    }
+    this.arrows.forEach(function (a) { a.mesh.dispose(); });
+    this.arrows = [];
+    MB.Effects.clear();
+    MB.Allies.clear();
+    if (MB.Multiplayer) MB.Multiplayer.clearRemotes();
+    if (this.run) this.run.mp = false;
+    this.run = null;
+    this.currentBossId = null;
+    MB.UI.showBossBar(false);
+    MB.UI.setCrosshair(false);
+    MB.UI.setDarkness(0);
+    MB.UI.prompt('');
+    MB.Input.setEnabled(false);
+    MB.Input.setLook(false);
+    MB.Input.unlock();
+    MB.Player.setMode('menu');
+    this.setState('menu');
+    MB.UI.show('mp');
+    if (MB.Multiplayer) MB.Multiplayer.renderLobby();
+  },
+
   bossIndex(id) {
     const story = MB.Data.story.indexOf(id);
     if (story >= 0) return story + 1;
@@ -802,7 +907,12 @@ MB.Game = {
     if ((this.run.floor || 1) !== 1) MB.Player.forceNoRobot();
     // Админский полёт имеет приоритет над ограничениями этажа и босса.
     if (this.admin && this.admin.flight) this.applyAdminToPlayer();
-    if ((this.run.floor || 1) === 1) MB.Allies.spawn(MB.Player);
+    this.applyWinterSetting();
+    if (MB.Winter && MB.Winter.isActive()) {
+      if (MB.World) MB.World._fogTintSaved = null;
+      MB.Winter.refresh();
+    }
+    if (!this.mp && (this.run.floor || 1) === 1) MB.Allies.spawn(MB.Player);
     else MB.Allies.clear();
     MB.Player.bounds = Math.max(12, this.arena.half - 1.2);
     if (this.arena.escape && this.arena.escape.bounds) {
@@ -822,6 +932,7 @@ MB.Game = {
     });
     this.boss.frozen = true;
     this.boss.state = 'intro';
+    if (this.mp && MB.Multiplayer) MB.Multiplayer.attachBoss(this.boss);
 
     if (this.shadow) {
       this.boss.root.getChildMeshes(false).forEach(function (m) {
@@ -911,6 +1022,8 @@ MB.Game = {
       return;
     }
     MB.UI.update(dt);
+    if (MB.Winter && MB.Winter.active) MB.Winter.update(dt);
+    if (MB.Multiplayer && MB.Multiplayer.active) MB.Multiplayer.tick(dt);
     switch (this.state) {
       case 'intro':
         this.introTimer -= dt;
@@ -1571,6 +1684,10 @@ MB.Game = {
 
   onBossDeath(boss) {
     if (this.state !== 'fight') return;
+    if (this.mp) {
+      this.onMpBossDeath(boss);
+      return;
+    }
     this.setState('victory');
     this.victoryTimer = 8;
     MB.Input.setEnabled(false);
@@ -1712,6 +1829,19 @@ MB.Game = {
 
   onPlayerDeath() {
     if (this.state !== 'fight') return;
+    if (this.mp) {
+      this.setState('fight');
+      MB.Player.dead = false;
+      MB.Player.hp = MB.Player.maxHp;
+      if (this.arena && this.arena.spawn) {
+        MB.Player.pos.set(this.arena.spawn.x, this.arena.spawn.y || 0, this.arena.spawn.z);
+      }
+      MB.Player.invulnT = 2.5;
+      MB.Player.vel.set(0, 0, 0);
+      MB.UI.setHearts(MB.Player.hp, MB.Player.maxHp);
+      MB.UI.toast('ВОЗРОЖДЕНИЕ В МУЛЬТИПЛЕЕРЕ', 'info');
+      return;
+    }
     this.setState('dead');
     this.victoryTimer = 0;
     MB.Input.setEnabled(false);
@@ -1775,6 +1905,11 @@ MB.Game = {
     if (MB.Team) MB.Team.applyToPlayer(MB.Player, this.profile);
     if (MB.Classes) MB.Classes.applyToPlayer(MB.Player, this.profile);
     this.applyAdminToPlayer();
+    this.applyWinterSetting();
+    if (MB.Winter && MB.Winter.isActive()) {
+      if (MB.World) MB.World._fogTintSaved = null;
+      MB.Winter.refresh();
+    }
     MB.Player.clearBossRules();
     MB.Player.bounds = this.arena.bounds || 520;
     MB.Player.setMode('hub');

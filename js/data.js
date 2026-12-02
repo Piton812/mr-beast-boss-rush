@@ -300,7 +300,7 @@ MB.Data = {
     armor: {
       id: 'armor', name: 'КЕЙС БРОНИ', kind: 'armor', icon: '🛡',
       cost: 30000, color: '#ff8a3c',
-      desc: 'Случайная броня. Снижает входящий урон; сердца и регенерацию не даёт.',
+      desc: 'Случайная броня. Снижает входящий урон.',
       items: [
         {
           id: 'iron_armor', kind: 'armor', name: 'Железная броня',

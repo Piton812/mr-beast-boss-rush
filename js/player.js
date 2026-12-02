@@ -745,7 +745,8 @@ MB.Player = {
       (MB.Input.down('ControlLeft') || MB.Input.down('ControlRight'));
     let speed = cfg.speed * (this.mode === 'hub' ? (cfg.hubSpeed || 1) : 1) *
       (this.shielding ? cfg.shield.slow : 1) * this.slowFactor * this.freezeFactor *
-      (this.speedMul == null ? 1 : this.speedMul);
+      (this.speedMul == null ? 1 : this.speedMul) *
+      (this.winterBoost ? 1.15 : 1);
     if (this.inWater) speed *= wcfg.moveScale;
     // Лёд: выше максимальная скорость, но инерция сильнее (см. grip ниже).
     speed *= 1 + this.slippery * 0.35;
