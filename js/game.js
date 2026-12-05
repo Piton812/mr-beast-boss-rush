@@ -1095,17 +1095,18 @@ MB.Game = {
       introParams.get('skipintro') !== '1';
     if (minecartIntro) {
       const cine = MB.Config.boss.moleCinematic || {};
-      const duration = cine.duration || 17.5;
+      const duration = cine.duration || 23.6;
       this.introTimer = duration;
       this.cinematic = {
         t: 0, dur: duration, setup: false,
         explosions: 0, lastBoom: 0,
-        boomAt: cine.boomStart || 5,
-        boomEnd: cine.boomEnd || 15,
-        jumpAt: cine.jumpAt || 3,
-        throwAt: cine.throwAt || 15.2,
-        fallAt: cine.fallAt || 16.3,
-        startCartZ: 18, endCartZ: -12,
+        boomAt: cine.boomStart || 5.6,
+        boomEnd: cine.boomEnd || 20.2,
+        jumpAt: cine.jumpAt || 3.6,
+        throwAt: cine.throwAt || 20.6,
+        fallAt: cine.fallAt || 21.6,
+        startCartZ: cine.rideStartZ == null ? 34 : cine.rideStartZ,
+        endCartZ: cine.rideEndZ == null ? -85 : cine.rideEndZ,
         dynStarted: false, dynDone: false, moleHidden: true
       };
       this.playMinecartIntro(def);
@@ -1221,86 +1222,95 @@ MB.Game = {
     MB.UI.prompt('');
   },
 
-  // Кат-сцена Крота: поездка, прыжок в вагонетку, взрывы, динамит и падение.
+  // Кат-сцена Крота: скоростная поездка над пропастью, прыжок, взрывы, динамит, падение.
   updateCinematic(dt) {
     if (!this.cinematic) return;
     const c = this.cinematic;
     c.t += dt;
     const t = c.t;
     if (!c.setup) this.setupMoleCinematic();
-    const ride = Math.min(1, t / Math.max(1, c.dur - 1.2));
+    const railY = c.railY == null ? 12 : c.railY;
+    const cartY = c.cartY == null ? railY + 0.3 : c.cartY;
+    // Поездка идёт до момента падения: 119 единиц за 21.6 с (×3 к прежней скорости).
+    const ride = Math.min(1, t / Math.max(1, c.fallAt));
     const cartZ = c.startCartZ + (c.endCartZ - c.startCartZ) * ride;
-    const cartY = 0.95;
-    const shakeX = Math.sin(t * 6) * 0.04;
-    if (c.cartA) c.cartA.position.set(Math.sin(t * 1.3) * 0.15, cartY + shakeX, cartZ);
-    if (c.cartB) c.cartB.position.set(-4.6 + Math.cos(t * 1.1) * 0.12, cartY + shakeX, cartZ - 5);
+    const shakeX = Math.sin(t * 9) * 0.05;
+    if (c.cartA) c.cartA.position.set(Math.sin(t * 1.6) * 0.15, cartY + shakeX, cartZ);
+    if (c.cartB) c.cartB.position.set(-4.6 + Math.cos(t * 1.4) * 0.12, cartY + shakeX, cartZ - 6);
 
     const mole = this.boss ? this.boss.root : null;
+    const caveX = c.caveX == null ? -11 : c.caveX;
+    const caveZ = c.caveZ == null ? c.startCartZ - 16 : c.caveZ;
     if (mole) {
       if (t < c.jumpAt) {
         mole.setEnabled(false);
         c.moleHidden = true;
-      } else if (t < c.jumpAt + 1.4) {
+      } else if (t < c.jumpAt + 1.6) {
         if (c.moleHidden) {
           c.moleHidden = false;
           mole.setEnabled(true);
-          mole.position.set(0, 2.0, -27);
-          MB.Effects.burst(new BABYLON.Vector3(0, 2, -27), '#8a6a3a', 1.6);
+          mole.position.set(caveX, railY + 1.2, caveZ);
+          MB.Effects.burst(new BABYLON.Vector3(caveX, railY + 1.2, caveZ), '#8a6a3a', 1.8);
           MB.Audio.sfx('jump');
         }
-        const j = (t - c.jumpAt) / 1.4;
+        const j = (t - c.jumpAt) / 1.6;
         mole.position.set(
-          0 + (-4.6 - 0) * j,
-          2.0 + (1.6 - 2.0) * j + Math.sin(j * Math.PI) * 5.5,
-          -27 + (cartZ - 5 + 27) * j
+          caveX + (-4.6 - caveX) * j,
+          railY + 1.2 + ((cartY + 1.6) - (railY + 1.2)) * j + Math.sin(j * Math.PI) * 5.5,
+          caveZ + (cartZ - 6 - caveZ) * j
         );
         mole.rotation.y = Math.PI;
       } else if (t < c.fallAt) {
         mole.setEnabled(true);
-        mole.position.set(-4.6, 1.6 + Math.sin(t * 7) * 0.08, cartZ - 5);
+        mole.position.set(-4.6, cartY + 1.6 + Math.sin(t * 9) * 0.08, cartZ - 6);
         mole.rotation.y = Math.PI;
       } else {
         const f = Math.min(1, (t - c.fallAt) / Math.max(0.4, c.dur - c.fallAt));
-        mole.position.set(-4.6, 1.6 - f * f * 22, cartZ - 5);
+        mole.position.set(-4.6, cartY + 1.6 - f * f * (railY + 26), cartZ - 6);
         mole.rotation.y = Math.PI + f * 2;
       }
     }
 
     const cam = this.camera;
     if (t < c.fallAt) {
-      cam.position.set(Math.sin(t * 0.8) * 0.4, 2.4 + Math.sin(t * 5) * 0.08, cartZ + 2.2);
-      cam.setTarget(new BABYLON.Vector3(0, 1.2, cartZ - 16));
+      cam.position.set(Math.sin(t * 1.1) * 0.5, railY + 2.4 + Math.sin(t * 7) * 0.1, cartZ + 3.4);
+      cam.setTarget(new BABYLON.Vector3(0, railY + 0.4, cartZ - 22));
     } else {
       const f = Math.min(1, (t - c.fallAt) / Math.max(0.4, c.dur - c.fallAt));
-      cam.position.set(Math.sin(t * 2) * 0.3, 2.4 - f * f * 26, cartZ + 2.2);
-      cam.setTarget(new BABYLON.Vector3(-2, 1.0 - f * 20, cartZ - 6));
-      if (c.cartA) c.cartA.position.y = cartY - f * f * 24;
-      if (c.cartB) c.cartB.position.y = cartY - f * f * 24;
-      if (f > 0.9) MB.UI.setDarkness(0.55);
+      cam.position.set(Math.sin(t * 2) * 0.3, railY + 2.4 - f * f * (railY + 30), cartZ + 3.4);
+      cam.setTarget(new BABYLON.Vector3(-2, railY - f * 26, cartZ - 8));
+      if (c.cartA) c.cartA.position.y = cartY - f * f * (railY + 26);
+      if (c.cartB) c.cartB.position.y = cartY - f * f * (railY + 26);
+      if (f > 0.85) MB.UI.setDarkness(0.6);
     }
 
     const cfg = MB.Config.boss.moleCinematic || {};
-    const count = Math.max(1, cfg.explosions || 10);
+    const count = Math.max(1, cfg.explosions || 12);
     const step = (c.boomEnd - c.boomAt) / count;
     if (t >= c.boomAt && t <= c.boomEnd && t - c.lastBoom >= step) {
       c.lastBoom = t;
       c.explosions += 1;
       const side = c.explosions % 2 ? 1 : -1;
       const p = new BABYLON.Vector3(
-        side * (2.6 + Math.random() * 3),
-        0.8 + Math.random() * 2,
-        cartZ - 4 - Math.random() * 10
+        side * (2.2 + Math.random() * 6),
+        railY - 0.4 + Math.random() * 3,
+        cartZ - 5 - Math.random() * 12
       );
-      MB.Effects.burst(p, '#ff7a3c', 1.5);
-      MB.Effects.shake(0.55);
+      MB.Effects.burst(p, '#ff7a3c', 1.6);
+      MB.Effects.shake(0.6);
       MB.Audio.sfx('explosion');
+      // Обломки ущелья падают в бездну.
+      if (c.explosions % 3 === 0) {
+        MB.Effects.spark(new BABYLON.Vector3(side * (4 + Math.random() * 6),
+          railY + 2, cartZ - 8 - Math.random() * 10), '#8a6a3a', 6, 3);
+      }
     }
 
     if (t >= c.throwAt && !c.dynDone) {
       if (!c.dynStarted) {
         c.dynStarted = true;
-        c.dynFrom = new BABYLON.Vector3(-4.6, 2.6, cartZ - 5);
-        c.dynTo = new BABYLON.Vector3(0, 0.9, cartZ - 3);
+        c.dynFrom = new BABYLON.Vector3(-4.6, cartY + 2.2, cartZ - 6);
+        c.dynTo = new BABYLON.Vector3(0, cartY + 0.1, cartZ - 3);
         if (c.dyn) {
           c.dyn.setEnabled(true);
           c.dyn.position.copyFrom(c.dynFrom);
@@ -1577,15 +1587,20 @@ MB.Game = {
     }
   },
 
-  // Кат-сцена Крота: подсказки по фазам.
+  // Кат-сцена Крота: подсказки по фазам (тайминги берём из конфига).
   playMinecartIntro(def) {
     const self = this;
+    const cfg = MB.Config.boss.moleCinematic || {};
+    const jump = Math.round((cfg.jumpAt || 3.6) * 1000);
+    const boom = Math.round((cfg.boomStart || 5.6) * 1000);
+    const dyn = Math.round((cfg.throwAt || 20.6) * 1000);
+    const fall = Math.round((cfg.fallAt || 21.6) * 1000);
     const cues = [
-      { t: 500, text: 'ВАГОНЕТКА ТРОНУЛАСЬ — ВПЕРЁД!', kind: 'warn' },
-      { t: 3100, text: 'ИЗ ПЕЩЕРЫ ВЫПРЫГИВАЕТ КРОТ!', kind: 'bad' },
-      { t: 5200, text: 'КРОТ ВЗРЫВАЕТ ВСЁ ВОКРУГ!', kind: 'warn' },
-      { t: 15200, text: 'ДИНАМИТ НА РЕЛЬСЫ!', kind: 'bad' },
-      { t: 16400, text: 'ПОЛ ПРОВАЛИЛСЯ — ПАДАЕМ В БЕЗДНУ!', kind: 'bad' }
+      { t: 400, text: 'ВАГОНЕТКА РАЗГОНЯЕТСЯ НАД ПРОПАСТЬЮ!', kind: 'warn' },
+      { t: jump, text: 'ИЗ ТОННЕЛЯ ВЫПРЫГИВАЕТ КРОТ!', kind: 'bad' },
+      { t: boom, text: 'КРОТ ВЗРЫВАЕТ ВСЁ ВОКРУГ!', kind: 'warn' },
+      { t: dyn, text: 'ДИНАМИТ НА РЕЛЬСЫ!', kind: 'bad' },
+      { t: fall, text: 'РЕЛЬСЫ РУШАТСЯ — ПАДАЕМ В БЕЗДНУ!', kind: 'bad' }
     ];
     cues.forEach(function (cue) {
       setTimeout(function () {
@@ -1599,17 +1614,86 @@ MB.Game = {
     const c = this.cinematic;
     if (!c || c.setup) return;
     c.setup = true;
+    const cfg = MB.Config.boss.moleCinematic || {};
+    const chasm = cfg.chasm || { railY: 12, depth: 40, halfWidth: 13 };
+    const railY = chasm.railY;
+    const depth = chasm.depth;
+    const halfW = chasm.halfWidth;
+    const scene = this.scene;
     const world = MB.World || {};
+    c.railY = railY;
+    c.cartY = railY + 0.3;
+
+    // Собственная колея высоко над бездной: арена остаётся внизу, под нами пропасть.
+    const root = new BABYLON.TransformNode('moleChasm', scene);
+    c.chasmRoot = root;
+    const startZ = Math.max(c.startCartZ, c.endCartZ) + 26;
+    const endZ = Math.min(c.startCartZ, c.endCartZ) - 28;
+    const len = Math.abs(startZ - endZ);
+    const midZ = (startZ + endZ) / 2;
+
+    // Чёрная бездна на месте пола, стены ущелья и дно.
+    MB.Models.box(scene, 'chasmVoid', halfW * 2 + 6, 0.6, len,
+      '#04060a', root, 0, 0.15, midZ);
+    MB.Models.box(scene, 'chasmWallL', 3.2, depth, len,
+      '#140d07', root, -halfW, railY - depth / 2 + 1.5, midZ);
+    MB.Models.box(scene, 'chasmWallR', 3.2, depth, len,
+      '#140d07', root, halfW, railY - depth / 2 + 1.5, midZ);
+    MB.Models.box(scene, 'chasmRimL', 7, 1.4, len,
+      '#241708', root, -halfW - 1.8, railY + 0.5, midZ);
+    MB.Models.box(scene, 'chasmRimR', 7, 1.4, len,
+      '#241708', root, halfW + 1.8, railY + 0.5, midZ);
+    MB.Models.box(scene, 'chasmFloor', halfW * 2, 1, len,
+      '#080604', root, 0, railY - depth - 1, midZ);
+
+    // Рельсы, шпалы и опоры над пропастью.
+    [-1.25, 1.25].forEach(function (x, i) {
+      MB.Models.box(scene, 'cineRail' + i, 0.24, 0.3, len,
+        '#9aa7b8', root, x, railY + 0.12, midZ);
+    });
+    for (let z = startZ; z > endZ; z -= 3.2) {
+      MB.Models.box(scene, 'cineSleeper', 3.8, 0.26, 0.7,
+        '#5a4326', root, 0, railY - 0.12, z);
+    }
+    for (let z = startZ; z > endZ; z -= 16) {
+      MB.Models.box(scene, 'cineBeamL', 0.4, 1.4, 0.4, '#3a2a18', root, -1.5, railY - 0.9, z);
+      MB.Models.box(scene, 'cineBeamR', 0.4, 1.4, 0.4, '#3a2a18', root, 1.5, railY - 0.9, z);
+    }
+
+    // Боковой тоннель в стене, откуда выпрыгивает Крот.
+    c.caveX = -halfW + 2.4;
+    c.caveZ = c.startCartZ - 16;
+    const cave = new BABYLON.TransformNode('cineCave', scene);
+    cave.parent = root;
+    cave.position.set(-halfW + 1.2, railY - 1.4, c.caveZ);
+    MB.Models.box(scene, 'cineCaveL', 1.2, 7.4, 9.4, '#1a1109', cave, 0, 3.6, 0);
+    MB.Models.box(scene, 'cineCaveR', 1.2, 7.4, 9.4, '#1a1109', cave, 5.6, 3.6, 0);
+    MB.Models.box(scene, 'cineCaveTop', 6.8, 1.2, 9.4, '#241708', cave, 2.8, 6.9, 0);
+    MB.Models.box(scene, 'cineCaveGlow', 4.6, 0.32, 0.32, '#ff7a3c', cave,
+      2.8, 0.3, 4.8, { glow: '#ff7a3c' });
+    c.cineCave = cave;
+
+    // Пещера на дне арены больше не нужна.
+    if (world.caveMouth) {
+      c.oldCave = world.caveMouth;
+      world.caveMouth.setEnabled(false);
+    }
+
     c.cartA = world.minecart || null;
     c.cartB = world.minecart2 || null;
-    c.cave = world.caveMouth || null;
     c.cartBase = c.cartA ? c.cartA.position.clone() : new BABYLON.Vector3(0, 0.95, 14);
     c.cart2Base = c.cartB ? c.cartB.position.clone() : new BABYLON.Vector3(-4.6, 0.95, 6);
-    if (c.cartA) c.cartA.position.set(0, 0.95, c.startCartZ);
-    if (c.cartB) c.cartB.position.set(-4.6, 0.95, c.startCartZ - 5);
+    if (c.cartA) {
+      c.cartA.position.set(0, c.cartY, c.startCartZ);
+      c.cartA.setEnabled(true);
+    }
+    if (c.cartB) {
+      c.cartB.position.set(-4.6, c.cartY, c.startCartZ - 6);
+      c.cartB.setEnabled(true);
+    }
     if (this.boss) this.boss.root.setEnabled(false);
     c.moleHidden = true;
-    c.dyn = MB.Models.box(this.scene, 'moleCinematicDyn', 0.6, 0.6, 0.6,
+    c.dyn = MB.Models.box(scene, 'moleCinematicDyn', 0.6, 0.6, 0.6,
       '#c8342a', null, 0, 0, 0);
     c.dyn.setEnabled(false);
   },
@@ -1621,6 +1705,8 @@ MB.Game = {
       if (c.cartA && c.cartBase) c.cartA.position.copyFrom(c.cartBase);
       if (c.cartB && c.cart2Base) c.cartB.position.copyFrom(c.cart2Base);
       if (c.dyn && !c.dyn.isDisposed()) c.dyn.dispose();
+      if (c.oldCave && !c.oldCave.isDisposed()) c.oldCave.setEnabled(true);
+      if (c.chasmRoot && !c.chasmRoot.isDisposed()) c.chasmRoot.dispose(false, false);
     }
     const boss = this.boss;
     if (boss) {
