@@ -119,10 +119,10 @@ MB.Data = {
       desc: 'Король из полупрозрачного синего льда и плотного снега с ледяной короной и двуручным клинком. Вызывает шипы по линии, накрывает арену бураном и бьёт размашистым ударом.'
     },
     contract_keeper: {
-      id: 'contract_keeper', name: 'Мерзость Пустоты', short: 'ПУСТОТА',
-      hp: 7000, difficulty: 5, arena: 'void_dimension', ai: 'contract_keeper',
-      radius: 8, scale: 2.6, color: '#3a2b52', accent: '#b06cff',
-      desc: 'Финальный босс: многорукое существо из обсидиана и бедрока с левитирующими фрагментами тела. Подбрасывает аномалией гравитации, разрушает укрытия лучом Пустоты и в ярости комбинирует телепорт, фантомов и взрывные сферы.'
+      id: 'contract_keeper', name: 'Хранитель Контракта', short: 'КОНТРАКТ',
+      hp: 7000, difficulty: 5, arena: 'vault', ai: 'contract_keeper',
+      radius: 8, scale: 2.5, color: '#8a6a1a', accent: '#ffd400',
+      desc: 'Золотой хранитель денег в костюме с сейфом вместо сердца. Стреляет монетами, заключает контракты зонами на полу и призывает золотых клонов. Открывается только после семи обычных побед.'
     },
 
     // ---------- Второй этаж: этаж Карла ----------
@@ -884,22 +884,6 @@ MB.Data = {
       fogDensity: 0.008, ground: '#8a6a1a', groundAlt: '#6a4e12', rim: '#3a2608',
       prop: 'pillar', propColor: '#ffd400', propColor2: '#4a3208', water: 0,
       hemi: 0.9, sun: 3.2, light: '#ffe9a8', seed: 210
-    },
-    // Финальная арена: парящие острова и бездна под ними.
-    void_dimension: {
-      name: 'ИЗМЕРЕНИЕ ПУСТОТЫ', half: 54,
-      skyTop: '#0a0414', skyBottom: '#3a1a5e', fog: '#1a0f2a', fogDensity: 0.006,
-      ground: '#2a1e3a', groundAlt: '#1a1226', rim: '#07030c',
-      prop: 'crystal', propColor: '#c98aff', propColor2: '#4a3268', water: 0,
-      noGround: true, abyss: true, coverBlocks: 6, stars: true,
-      islands: [
-        { x: 0, z: 0, r: 18, y: 0, color: '#3a2b52' },
-        { x: 27, z: 0, r: 9, y: 3.2, color: '#43305e' },
-        { x: -26, z: 8, r: 9, y: 3.2, color: '#43305e' },
-        { x: 0, z: -27, r: 10, y: 5.0, color: '#4a3670' },
-        { x: 15, z: 25, r: 8, y: 2.4, color: '#3f2c5a' }
-      ],
-      hemi: 1.05, sun: 3.6, light: '#e8d8ff', seed: 215
     },
 
     // ---------- Арены второго и третьего этажей ----------

@@ -473,6 +473,17 @@ MB.World = {
     // Новый мост с железной коробкой: внутри — кнопки всех этажей.
     this.makeElevatorBridge(baseY);
 
+    // Камео-персонажи пасхалок.
+    const cameos = [];
+    if (this.hubElevator) {
+      const guide = MB.Models.createGuide(scene);
+      const gx = this.hubElevator.x - 9.5;
+      const gz = this.hubElevator.z + 16;
+      guide.root.position.set(gx, baseY, gz);
+      guide.root.rotation.y = Math.PI * 0.2;
+      cameos.push({ id: 'guide', x: gx, z: gz, radius: 4.2, mesh: guide.root });
+    }
+
     // Кнопка режима болельщика — только на третьем этаже.
     this.hubSpectatorButton = null;
     if (level === 3) {
@@ -509,6 +520,129 @@ MB.World = {
       this.hubVeteranButton = { x: pos.x, y: baseY + 3.4, z: pos.z, radius: 6 };
     }
 
+    // Пасхалки: звезда Terraria, сундук Dead Cells, скамейка Hollow Knight.
+    const secrets = [];
+    if (level === 1) {
+      const star = MB.Models.sphere(scene, 'hubStarSecret', 1.5, '#ffd400',
+        this.root, 16, baseY + 2.6, -16, { glow: '#ffd400', segments: 8 });
+      const starRing = MB.Models.sphere(scene, 'hubStarHalo', 2.4, '#ffd400',
+        this.root, 16, baseY + 2.6, -16, { glow: '#8a5f10', alpha: 0.22, segments: 8 });
+      starRing.isPickable = false;
+      if (MB.Secrets && MB.Game &&
+        !MB.Secrets.available('star', run, MB.Game.profile)) {
+        star.setEnabled(false);
+      }
+      secrets.push({ id: 'star', x: 16, y: baseY, z: -16, radius: 4.2, mesh: star });
+
+      MB.Models.box(scene, 'hubChestBody', 2.0, 1.2, 1.2, '#3a2412',
+        this.root, -18, baseY + 0.6, 12);
+      MB.Models.box(scene, 'hubChestLid', 2.1, 0.4, 1.3, '#5a3418',
+        this.root, -18, baseY + 1.3, 12);
+      MB.Models.box(scene, 'hubChestSeal', 0.5, 0.5, 0.1, '#e8262a',
+        this.root, -18, baseY + 1.0, 12.65, { glow: '#e8262a' });
+      secrets.push({ id: 'chest', x: -18, y: baseY, z: 12, radius: 3.6 });
+    }
+
+    // Рыцарь сидит на скамейке возле секретного портала.
+    const secretPortal = portals.filter(function (portal) { return portal.secret; })[0];
+    if (secretPortal) {
+      const bx = secretPortal.pos.x * 0.93;
+      const bz = secretPortal.pos.z * 0.93;
+      MB.Models.box(scene, 'hubBenchSeat', 2.8, 0.3, 0.9, '#4e3520',
+        this.root, bx, baseY + 0.8, bz);
+      MB.Models.box(scene, 'hubBenchBack', 2.8, 0.9, 0.22, '#6b4326',
+        this.root, bx, baseY + 1.35, bz - 0.35);
+      MB.Models.box(scene, 'hubBenchLegL', 0.22, 0.8, 0.22, '#2f2110',
+        this.root, bx - 1.1, baseY + 0.4, bz);
+      MB.Models.box(scene, 'hubBenchLegR', 0.22, 0.8, 0.22, '#2f2110',
+        this.root, bx + 1.1, baseY + 0.4, bz);
+      const knight = MB.Models.createKnightSeated(scene);
+      knight.root.position.set(bx + 0.7, baseY + 0.85, bz + 0.1);
+      knight.root.rotation.y = Math.atan2(-bx, -bz);
+      cameos.push({ id: 'knight', x: bx, z: bz, radius: 3.8, mesh: knight.root });
+      secrets.push({ id: 'bench', x: bx, z: bz, radius: 3.8 });
+    }
+
+    // Четвёртый этаж: Квиррел на крыше и мавзолей Безголового.
+    let mausoleum = null;
+    if (level === 4) {
+      const roofY = baseY + 28;
+      MB.Models.box(scene, 'hubRoofPerch', 14, 1, 10, '#2a2540',
+        this.root, 0, roofY, -60);
+      MB.Models.box(scene, 'hubRoofSupportL', 1, 28, 1, '#2a2540',
+        this.root, -6, baseY + 14, -60);
+      MB.Models.box(scene, 'hubRoofSupportR', 1, 28, 1, '#2a2540',
+        this.root, 6, baseY + 14, -60);
+      const landing = { x: 24, z: -24 };
+      const foundQuirrel = !!(MB.Cameos && MB.Game &&
+        MB.Cameos.found(MB.Game.profile, 'quirrel'));
+      const quirrel = MB.Models.createQuirrel(scene);
+      if (foundQuirrel) {
+        quirrel.root.position.set(landing.x, baseY, landing.z);
+        quirrel.root.rotation.y = Math.PI;
+      } else {
+        quirrel.root.position.set(0, roofY + 0.5, -60);
+        quirrel.root.rotation.y = Math.PI;
+      }
+      cameos.push({
+        id: 'quirrel',
+        x: foundQuirrel ? landing.x : 0,
+        z: foundQuirrel ? landing.z : -60,
+        radius: 4.2,
+        mesh: quirrel.root,
+        down: foundQuirrel,
+        landing: landing
+      });
+
+      // Мавзолей за дверью.
+      const doorZ = 106;
+      this.makeHubPlatform({ x: 0, z: doorZ }, 81, baseY);
+      this.makeHubBridge({ x: 0, z: doorZ }, 81, baseY);
+      const roomZ = 120;
+      MB.Models.box(scene, 'mausFloor', 28, 1, 28, '#2a2418',
+        this.root, 0, baseY - 0.5, roomZ);
+      MB.Models.box(scene, 'mausRoof', 28, 1, 28, '#1a1610',
+        this.root, 0, baseY + 9.5, roomZ);
+      MB.Models.box(scene, 'mausWallL', 1, 9, 28, '#3a3226',
+        this.root, -14, baseY + 5, roomZ);
+      MB.Models.box(scene, 'mausWallR', 1, 9, 28, '#3a3226',
+        this.root, 14, baseY + 5, roomZ);
+      MB.Models.box(scene, 'mausWallBack', 28, 9, 1, '#3a3226',
+        this.root, 0, baseY + 5, roomZ + 14);
+      MB.Models.box(scene, 'mausWallFrontL', 9, 9, 1, '#3a3226',
+        this.root, -9.5, baseY + 5, roomZ - 14);
+      MB.Models.box(scene, 'mausWallFrontR', 9, 9, 1, '#3a3226',
+        this.root, 9.5, baseY + 5, roomZ - 14);
+      MB.Models.box(scene, 'mausAltar', 5, 1.4, 3, '#4a3a20',
+        this.root, 0, baseY + 1.2, roomZ + 6);
+      MB.Models.box(scene, 'mausSarc1', 5, 1.2, 2.2, '#3a3226',
+        this.root, -8, baseY + 1.1, roomZ + 2);
+      MB.Models.box(scene, 'mausSarc2', 5, 1.2, 2.2, '#3a3226',
+        this.root, 8, baseY + 1.1, roomZ + 2);
+      [ -10, -5, 5, 10 ].forEach(function (x, i) {
+        MB.Models.box(scene, 'mausCandle' + i, 0.2, 0.8, 0.2, '#ffd400',
+          MB.World.root, x, baseY + 5.4, roomZ + 12, { glow: '#ff8a3c' });
+      });
+      const open = !!(run && run.cleared.indexOf('magma_golem') >= 0);
+      const door = MB.Models.box(scene, 'mausDoor', 8, 7, 0.6,
+        open ? '#8a6a1a' : '#1a140c', this.root, 0, baseY + 3.5, doorZ + 0.3,
+        open ? { glow: '#8a5f10' } : {});
+      if (open) door.setEnabled(false);
+      const beheaded = MB.Models.createBeheaded(scene);
+      beheaded.root.position.set(0, baseY, roomZ + 6);
+      beheaded.root.rotation.y = Math.PI;
+      cameos.push({
+        id: 'beheaded', x: 0, z: roomZ + 6, radius: 4.5, mesh: beheaded.root
+      });
+      mausoleum = {
+        door: { x: 0, z: doorZ, radius: 5.5 },
+        open: open,
+        spawn: { x: 0, y: baseY, z: roomZ + 4 },
+        exit: { x: 0, y: baseY, z: roomZ - 6 },
+        outside: { x: 0, y: baseY, z: doorZ - 6 }
+      };
+    }
+
     this.hubLastSafe = { x: this.hubSpawn.x, y: baseY, z: this.hubSpawn.z };
     return {
       spawn: this.hubSpawn,
@@ -523,6 +657,9 @@ MB.World = {
       elevator: this.hubElevator || null,
       spectatorButton: this.hubSpectatorButton || null,
       veteranButton: this.hubVeteranButton || null,
+      secrets: secrets,
+      cameos: cameos,
+      mausoleum: mausoleum,
       secretUnlocked: level !== 1
         ? false
         : normalCleared >= (MB.Data.story.length + MB.Data.portals.length - 2),

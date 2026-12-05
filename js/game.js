@@ -36,6 +36,8 @@ MB.Game = {
   cinematic: null,
   flawless: true,
   failed: false,
+  finalBlowBonus: 1,
+  titleCheckT: 0,
   dev: false,
   godMode: false,
   debug: false,
@@ -54,11 +56,24 @@ MB.Game = {
     MB.UI.init();
     this.bindUICallbacks();
     this.settings = MB.UI.settings;
+    if (MB.Gamepad) MB.Gamepad.init();
     this.loadRecords();
     this.loadProfile();
+    if (MB.Quests) MB.Quests.init();
+    if (MB.Daily) MB.Daily.init();
+    if (MB.Properties) MB.Properties.init();
+    if (MB.Secrets) MB.Secrets.init();
+    if (MB.Cameos) MB.Cameos.init();
+    if (MB.Artifacts) MB.Artifacts.init();
+    if (MB.Titles) MB.Titles.init();
+    if (MB.Pets) MB.Pets.init();
+    if (MB.Combo) MB.Combo.reset();
+    if (MB.FinalBlow) MB.FinalBlow.init();
+    if (MB.Stream) MB.Stream.init();
     this.loadAdmin();
     this.applyCaseChances();
     this.detectAdminOwner();
+    this.bindAdminGesture();
     this.setupInstanceLock();
     MB.UI.setProfile(this.profile);
     MB.UI.setAdmin(this.admin);
@@ -96,7 +111,7 @@ MB.Game = {
     const self = this;
     setTimeout(function () {
       if (params.get('autostart') === '1') {
-        self.startRun();
+        self.startRun({ skipStreamPrompt: true });
         if (params.get('skipintro') === '1') {
           setTimeout(function () {
             if (self.state === 'intro') self.beginFight();
@@ -259,7 +274,11 @@ MB.Game = {
     return {
       onMelee: function (attack) { self.onMelee(attack); },
       onShoot: function (shot) { self.onShoot(shot); },
-      onHurt: function () { self.flawless = false; },
+      onHurt: function () {
+        self.flawless = false;
+        if (MB.Gamepad) MB.Gamepad.rumble(0.45, 150);
+        if (MB.Stream) MB.Stream.event('hurt');
+      },
       onDeath: function () { self.onPlayerDeath(); },
       onWeapon: function (weapon) { MB.UI.setWeapon(weapon); },
       onUltimate: function (ult) { self.onUltimate(ult); },
@@ -281,6 +300,8 @@ MB.Game = {
     const self = this;
     MB.UI.setCallbacks({
       onStart: function () { self.startRun(); },
+      onStreamYes: function () { self.chooseStream(true); },
+      onStreamNo: function () { self.chooseStream(false); },
       onResume: function () { self.resumeGame(); },
       onAbandon: function () { self.goMenu(); },
       onMenu: function () { self.goMenu(); },
@@ -342,9 +363,12 @@ MB.Game = {
 
   loadProfile() {
     const fallback = {
-      wallet: 0, collection: [], counts: {},
+      wallet: 0, collection: [], counts: {}, freeCases: {},
       loadout: { sword: null, armor: null, quiver: null, robot: null }, spent: 0, sold: 0,
-      team: [],
+      team: [], properties: {}, islandLast: 0,
+      secrets: { found: [], starDay: '' },
+      cameos: { found: [] },
+      artifacts: { owned: [], counts: {}, slots: { weapon: null, summon: null, transform: null, army: null }, bossKills: 0, rouletteTokens: 0 },
       progress: MB.Classes ? MB.Classes.emptyProgress() : null
     };
     try {
@@ -353,6 +377,8 @@ MB.Game = {
       if (!data) {
         this.profile = fallback;
         if (MB.Classes) MB.Classes.ensureProfile(this.profile);
+        if (MB.Titles) MB.Titles.ensureProfile(this.profile);
+        if (MB.Pets) MB.Pets.ensureProfile(this.profile);
         return;
       }
       const loadout = data.loadout || {};
@@ -360,6 +386,7 @@ MB.Game = {
         wallet: Math.max(0, parseInt(data.wallet, 10) || 0),
         collection: Array.isArray(data.collection) ? data.collection.slice() : [],
         counts: data.counts && typeof data.counts === 'object' ? data.counts : {},
+        freeCases: data.freeCases && typeof data.freeCases === 'object' ? data.freeCases : {},
         loadout: {
           sword: MB.Items.byId(loadout.sword) ? loadout.sword : null,
           armor: MB.Items.byId(loadout.armor) ? loadout.armor : null,
@@ -369,14 +396,27 @@ MB.Game = {
         spent: Math.max(0, parseInt(data.spent, 10) || 0),
         sold: Math.max(0, parseInt(data.sold, 10) || 0),
         team: Array.isArray(data.team) ? data.team.slice() : [],
+        properties: data.properties && typeof data.properties === 'object' ? data.properties : {},
+        islandLast: Math.max(0, Number(data.islandLast) || 0),
+        secrets: data.secrets && typeof data.secrets === 'object'
+          ? data.secrets : { found: [], starDay: '' },
+        cameos: data.cameos && typeof data.cameos === 'object'
+          ? data.cameos : { found: [] },
+        artifacts: data.artifacts && typeof data.artifacts === 'object'
+          ? data.artifacts
+          : { owned: [], counts: {}, slots: { weapon: null, summon: null, transform: null, army: null }, bossKills: 0, rouletteTokens: 0 },
         progress: data.progress && typeof data.progress === 'object' ? data.progress : null
       };
       MB.Items.ensureProfile(this.profile);
       if (MB.Team) MB.Team.ensureProfile(this.profile);
       if (MB.Classes) MB.Classes.ensureProfile(this.profile);
+      if (MB.Titles) MB.Titles.ensureProfile(this.profile);
+      if (MB.Pets) MB.Pets.ensureProfile(this.profile);
     } catch (e) {
       this.profile = fallback;
       if (MB.Classes) MB.Classes.ensureProfile(this.profile);
+      if (MB.Titles) MB.Titles.ensureProfile(this.profile);
+      if (MB.Pets) MB.Pets.ensureProfile(this.profile);
     }
   },
 
@@ -384,6 +424,98 @@ MB.Game = {
     try {
       localStorage.setItem(MB.Config.save.profile, JSON.stringify(this.profile));
     } catch (e) { /* приватный режим */ }
+  },
+
+  // Служебный доступ без ссылки: Ctrl+Shift+Alt+A, F9, 5 тапов по логотипу
+  // или слово ADMIN, набранное в меню.
+  bindAdminGesture() {
+    if (this.adminGestureBound) return;
+    this.adminGestureBound = true;
+    const self = this;
+    const canOpen = function () {
+      return self.state === 'menu' || self.state === 'hub';
+    };
+    const open = function () {
+      self.requestAdminAccess();
+    };
+
+    let typed = '';
+    let typedAt = 0;
+    window.addEventListener('keydown', function (event) {
+      if (!canOpen() || event.repeat) return;
+      const tag = event.target && event.target.tagName;
+      const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+      // Основная комбинация.
+      if (event.ctrlKey && event.shiftKey && event.altKey &&
+        (event.code === 'KeyA' || String(event.key).toLowerCase() === 'a')) {
+        event.preventDefault();
+        open();
+        return;
+      }
+      // Запасная клавиша: Alt часто перехватывается сменой раскладки.
+      if (event.code === 'F9' && !inField) {
+        event.preventDefault();
+        open();
+        return;
+      }
+      // Секретное слово ADMIN / АДМИН.
+      if (inField || event.ctrlKey || event.altKey || event.metaKey) return;
+      const ch = String(event.key || '').toLowerCase();
+      if (ch.length !== 1) return;
+      const now = Date.now();
+      if (now - typedAt > 1800) typed = '';
+      typedAt = now;
+      typed = (typed + ch).slice(-6);
+      if (typed === 'admin' || typed === 'админ') {
+        typed = '';
+        open();
+      }
+    });
+
+    const bindTaps = function (node) {
+      if (!node) return;
+      let taps = 0;
+      let tapTimer = 0;
+      let holdTimer = 0;
+      const reset = function () {
+        taps = 0;
+        clearTimeout(tapTimer);
+        clearTimeout(holdTimer);
+      };
+      node.addEventListener('pointerdown', function () {
+        clearTimeout(holdTimer);
+        holdTimer = setTimeout(function () {
+          reset();
+          open();
+        }, 1200);
+      });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (name) {
+        node.addEventListener(name, function () { clearTimeout(holdTimer); });
+      });
+      node.addEventListener('click', function () {
+        taps += 1;
+        clearTimeout(tapTimer);
+        if (taps >= 5) {
+          reset();
+          open();
+          return;
+        }
+        tapTimer = setTimeout(reset, 2000);
+      });
+    };
+
+    bindTaps(document.getElementById('menu-title'));
+    bindTaps(document.querySelector('.logo-mr'));
+  },
+
+  requestAdminAccess() {
+    if (this.adminOwner) {
+      MB.UI.showAdmin(this.admin);
+      return;
+    }
+    MB.UI.showAdmin(this.admin, { force: true });
+    if (MB.UI && MB.UI.toast) MB.UI.toast('СЛУЖЕБНЫЙ ДОСТУП: ВВЕДИ ПАРОЛЬ', 'info');
   },
 
   async detectAdminOwner() {
@@ -442,10 +574,11 @@ MB.Game = {
     }
   },
 
-  grantAdminOwner() {
+  grantAdminOwner(reason) {
     // Доступ только на текущей загрузке страницы; в localStorage не пишем.
     this.adminOwner = true;
     this.adminOwnerKnown = true;
+    this.adminReason = reason || 'link';
     this.applyCaseChances();
     this.applyAdminToPlayer();
     this.applyWinterSetting();
@@ -737,6 +870,17 @@ MB.Game = {
     MB.UI.toast('Экипировано лучшее снаряжение', 'good');
   },
 
+  // Единая точка начисления денег в постоянный кошелёк (квесты, дневные награды).
+  addWallet(amount) {
+    const value = Math.max(0, Math.round(Number(amount) || 0));
+    if (!value || !this.profile) return 0;
+    this.profile.wallet += value;
+    this.persistProfile();
+    if (MB.Titles) MB.Titles.check(this.profile);
+    if (MB.UI && MB.UI.setProfile) MB.UI.setProfile(this.profile);
+    return value;
+  },
+
   saveRunResult(banked) {
     if (!this.run || this.run.saved) return;
     this.run.saved = true;
@@ -747,6 +891,8 @@ MB.Game = {
     if (banked > 0) this.profile.wallet += banked;
     this.persistRecords();
     this.persistProfile();
+    if (MB.Titles) MB.Titles.check(this.profile);
+    if (banked > 0 && MB.Quests) MB.Quests.track('bank', banked);
     MB.UI.setProfile(this.profile);
     MB.UI.setRecords(this.records);
   },
@@ -771,7 +917,18 @@ MB.Game = {
     if (this.engine) this.engine.stopRenderLoop();
   },
 
-  startRun() {
+  startRun(options) {
+    const skipStreamPrompt = !!(options && options.skipStreamPrompt);
+    if (!skipStreamPrompt && !this.mp && this.streamChoice == null) {
+      this.setState('streamPrompt');
+      MB.Input.setEnabled(false);
+      MB.Input.setLook(false);
+      MB.Input.unlock();
+      if (MB.Audio) MB.Audio.stopMusic();
+      if (MB.UI && MB.UI.showStreamPrompt) MB.UI.showStreamPrompt();
+      return;
+    }
+    if (this.streamChoice == null) this.streamChoice = false;
     MB.Audio.init();
     if (MB.Audio.forceResume) MB.Audio.forceResume();
     this.run = MB.Rules.createRun();
@@ -782,6 +939,14 @@ MB.Game = {
     this.arrows.forEach(function (a) { a.mesh.dispose(); });
     this.arrows = [];
     this.startBoss('fire_dragon');
+  },
+
+  // Ответ на вопрос «НАЧАТЬ ВЕСТИ СТРИМ?» перед стартом забега.
+  chooseStream(yes) {
+    if (this.state !== 'streamPrompt') return;
+    this.streamChoice = !!yes;
+    if (MB.UI && MB.UI.hideStreamPrompt) MB.UI.hideStreamPrompt();
+    this.startRun({ skipStreamPrompt: true });
   },
 
   // ---------- Мультиплеер ----------
@@ -797,6 +962,9 @@ MB.Game = {
 
   onMpBossDeath(boss) {
     this.setState('victory');
+    if (MB.Quests) MB.Quests.track('boss', 1);
+    if (MB.Secrets) MB.Secrets.clearCurse(this.run);
+    if (MB.Artifacts) MB.Artifacts.bossKilled(this);
     MB.Input.setEnabled(false);
     MB.Input.setLook(false);
     MB.Input.unlock();
@@ -861,6 +1029,10 @@ MB.Game = {
     if (!this.run) this.run = MB.Rules.createRun();
     this.run.team = (this.profile.team || this.run.team || []).slice();
     this.setState('transition');
+    this.finalBlowBonus = 1;
+    if (MB.Stream) MB.Stream.stop();
+    if (MB.Combo) MB.Combo.reset();
+    if (MB.FinalBlow) MB.FinalBlow.cancel();
     this.hubInventoryOpen = false;
     MB.UI.setHubInventoryVisible(false);
     this.introTimer = MB.Config.boss.introTime;
@@ -905,6 +1077,8 @@ MB.Game = {
     MB.Cases.applyLoadout(MB.Player, this.profile);
     if (MB.Team) MB.Team.applyToPlayer(MB.Player, this.profile);
     if (MB.Classes) MB.Classes.applyToPlayer(MB.Player, this.profile);
+    if (MB.Properties) MB.Properties.applyToPlayer(MB.Player, this.profile);
+    if (MB.Pets) MB.Pets.applyToPlayer(MB.Player, this.profile);
     this.applyAdminToPlayer();
     MB.Player.applyBossRules(def);
     // Помощники и роботы доступны только на первом этаже.
@@ -1004,6 +1178,15 @@ MB.Game = {
     this.cinematic = null;
     MB.Player.applyCamera();
     this.setState('fight');
+    if (MB.FinalBlow) MB.FinalBlow.cancel();
+    if (MB.Combo) MB.Combo.startFight();
+    if (MB.Stream) {
+      if (this.mp || this.streamChoice !== true) MB.Stream.stop();
+      else MB.Stream.startFight();
+    }
+    if (MB.Titles) MB.Titles.renderHud(this.profile);
+    if (MB.Pets) MB.Pets.renderHud(this.profile);
+    if (MB.Artifacts) MB.Artifacts.startBattle();
     if (this.boss) this.boss.frozen = false;
     MB.Player.setMode('fight');
     MB.Input.setEnabled(true);
@@ -1012,23 +1195,52 @@ MB.Game = {
     MB.UI.setCrosshair(true);
     MB.UI.prompt('');
     MB.Audio.startMusic('fight');
-    if (!MB.Input.locked && !MB.Input.touchActive) {
+    if (!MB.Input.locked && !MB.Input.touchActive && !MB.Input.safeMode) {
       MB.UI.toast('Кликни по экрану, чтобы захватить мышь', 'info');
+    } else if (MB.Input.safeMode && !this.safeModeHintShown) {
+      this.safeModeHintShown = true;
+      MB.UI.toast('Обзор: зажми ЛКМ и веди мышью (захват выключен)', 'info');
     }
     MB.UI.toast('БОЙ! ' + MB.Utils.formatMoney(MB.Config.reward) + ' на кону', 'bad');
   },
 
   update(dt) {
     if (this.abandoned) return;
+    const focused = typeof document.hasFocus !== 'function' || document.hasFocus();
+    if (!focused || document.hidden) {
+      if (this.hasFocus) {
+        this.hasFocus = false;
+        MB.Input.hardRelease();
+        MB.Audio.hardStop();
+        if (this.state === 'fight') this.pauseGame();
+      }
+      return;
+    }
     if (!this.hasFocus && this.state !== 'intro') {
       MB.Input.consumeMouse();
       MB.Input.endFrame();
       return;
     }
     MB.UI.update(dt);
+    this.titleCheckT = (this.titleCheckT || 0) - dt;
+    if (this.titleCheckT <= 0) {
+      this.titleCheckT = 1;
+      if (MB.Titles && this.profile) MB.Titles.check(this.profile);
+    }
     if (MB.Winter && MB.Winter.active) MB.Winter.update(dt);
     if (MB.Input.pressedOnce('F8') && this.adminActive()) this.toggleWinter();
     if (MB.Multiplayer && MB.Multiplayer.active) MB.Multiplayer.tick(dt);
+    if (MB.Properties) MB.Properties.update(dt);
+    if (MB.Artifacts) MB.Artifacts.update(dt);
+    if (this.state === 'fight' && MB.Artifacts) {
+      if (MB.Input.pressedOnce('KeyZ')) MB.Artifacts.useSlot('weapon');
+      if (MB.Input.pressedOnce('KeyX')) MB.Artifacts.useSlot('summon');
+      if (MB.Input.pressedOnce('KeyC')) MB.Artifacts.useSlot('transform');
+      if (MB.Input.pressedOnce('Digit4') || MB.Input.pressedOnce('Numpad4')) {
+        MB.Artifacts.useSlot('army');
+      }
+    }
+    if (MB.Gamepad) MB.Gamepad.update(dt);
     switch (this.state) {
       case 'intro':
         this.introTimer -= dt;
@@ -1053,6 +1265,10 @@ MB.Game = {
       case 'hub':
         this.updateHub(dt);
         break;
+      case 'streamPrompt':
+        MB.Effects.update(dt);
+        MB.World.update(dt);
+        break;
       case 'spectator':
         if (MB.Spectator) MB.Spectator.update(dt);
         break;
@@ -1074,16 +1290,22 @@ MB.Game = {
   },
 
   updateFight(dt) {
+    if (MB.FinalBlow) MB.FinalBlow.update(dt);
+    const qteActive = !!(MB.FinalBlow && MB.FinalBlow.active);
+    if (MB.Pets && !qteActive) MB.Pets.update(dt);
+    if (MB.Combo) MB.Combo.update(dt);
+    if (MB.Stream) MB.Stream.update(dt);
+    const scaled = qteActive ? dt * (MB.FinalBlow.slowFactor || 0.35) : dt;
     this.fightTime += dt;
     this.updateAllyRevive();
-    MB.Player.update(dt, true);
-    if (this.boss) this.boss.update(dt, MB.Player);
-    MB.Allies.update(dt, MB.Player, this.boss);
+    MB.Player.update(scaled, !qteActive);
+    if (this.boss) this.boss.update(scaled, MB.Player);
+    MB.Allies.update(scaled, MB.Player, this.boss);
     MB.UI.setAllies(MB.Allies.list);
-    MB.Effects.update(dt);
-    MB.World.update(dt);
+    MB.Effects.update(scaled);
+    MB.World.update(scaled);
     this.updateFightInteractables(dt);
-    this.updateArrows(dt);
+    this.updateArrows(scaled);
     this.refreshHud();
     this.updateWater();
     this.updateTrueSight();
@@ -1291,7 +1513,7 @@ MB.Game = {
 
   updateArrows(dt) {
     const boss = this.boss;
-    const half = this.arena ? this.arena.half : 40;
+    const half = this.arena ? (this.arena.half || 500) : 40;
     const arrowFloor = this.arena && this.arena.island
       ? MB.World.seabedY + 0.2 : 0.05;
     for (let i = this.arrows.length - 1; i >= 0; i -= 1) {
@@ -1307,6 +1529,10 @@ MB.Game = {
       let remove = a.life <= 0 || a.mesh.position.y < arrowFloor ||
         Math.abs(a.mesh.position.x) > half + 2 ||
         Math.abs(a.mesh.position.z) > half + 2;
+
+      if (!remove && MB.Cameos && MB.Cameos.hitArrow(a.mesh.position)) {
+        remove = true;
+      }
 
       if (!remove && boss && boss.alive) {
         const center = new BABYLON.Vector3(
@@ -1325,8 +1551,12 @@ MB.Game = {
           // только стрелы, не глотаем стрелу о «корпус» — даём ей долететь.
           const waitingParts = boss.hasAliveArrowParts && boss.hasAliveArrowParts();
           if (!waitingParts) {
-            boss.takeDamage(a.damage, a.effect === 'fire' ? 'fire-arrow' : 'arrow',
+            const dealt = boss.takeDamage(a.damage, a.effect === 'fire' ? 'fire-arrow' : 'arrow',
               a.mesh.position.clone());
+            if (MB.Pets) {
+              MB.Pets.onHitBoss();
+              MB.Pets.onDealDamage(dealt);
+            }
             if (a.effect === 'fire' && boss.applyBurn) boss.applyBurn(4, a.burn || 4);
             MB.Effects.spark(a.mesh.position, '#d8f4ff', 6, 4);
             MB.Audio.sfx('hit');
@@ -1366,6 +1596,9 @@ MB.Game = {
 
   onMelee(attack) {
     if (this.state !== 'fight' || !this.boss || !this.boss.alive) return;
+    if (MB.Quests) MB.Quests.track('melee', 1);
+    if (MB.Titles) MB.Titles.trackClick(this.profile, 1);
+    if (MB.Stream) MB.Stream.event('attack');
     const boss = this.boss;
     const origin = MB.Player.pos;
     const dx = boss.root.position.x - origin.x;
@@ -1395,6 +1628,10 @@ MB.Game = {
       const weapon = MB.Player.activeSword ? MB.Player.activeSword() : MB.Player.swordItem;
       const hitKind = weapon && weapon.effect === 'fire' ? 'fire-melee' : 'melee';
       const dealt = boss.takeDamage(attack.damage, hitKind, new BABYLON.Vector3(px, origin.y + 1.1, pz));
+      if (MB.Pets) {
+        MB.Pets.onHitBoss();
+        MB.Pets.onDealDamage(dealt);
+      }
       if (weapon && boss.alive) {
         if (weapon.effect === 'fire') boss.applyBurn(4, 4);
         else if (weapon.effect === 'lifesteal') {
@@ -1517,7 +1754,10 @@ MB.Game = {
   },
 
   onShoot(shot) {
-    if (this.state !== 'fight') return;
+    if (this.state !== 'fight' && this.state !== 'hub') return;
+    if (this.state === 'fight' && MB.Quests) MB.Quests.track('arrow', 1);
+    if (this.state === 'fight' && MB.Titles) MB.Titles.trackClick(this.profile, 1);
+    if (this.state === 'fight' && MB.Stream) MB.Stream.event('attack');
     const self = this;
     const spawn = function (origin, dir, speed, damage, life, kind, effect, burn) {
       const mesh = MB.Models.projectile(self.scene, kind || 'arrow', '#d8f2ff');
@@ -1705,7 +1945,29 @@ MB.Game = {
     MB.UI.prompt('');
 
     const result = MB.Rules.award(this.run, boss.def.id, { flawless: this.flawless });
+    if (this.finalBlowBonus > 1 && result.amount > 0) {
+      const extra = Math.round(result.amount * (this.finalBlowBonus - 1));
+      this.run.money += extra;
+      result.amount += extra;
+      MB.UI.toast('ФИНАЛЬНЫЙ УДАР: НАГРАДА ×' + this.finalBlowBonus +
+        ' (+' + MB.Utils.formatMoney(extra) + ')', 'good');
+    }
+    this.finalBlowBonus = 1;
     this.recordProgress(boss.def.id);
+    if (MB.Titles) {
+      MB.Titles.onBossKill(this.profile, {
+        secret: (MB.Data.secret || []).indexOf(boss.def.id) >= 0,
+        flawless: this.flawless,
+        time: this.fightTime
+      });
+    }
+    if (MB.Pets) MB.Pets.bossKilled(this);
+    if (MB.Quests) {
+      MB.Quests.track('boss', 1);
+      if (this.flawless) MB.Quests.track('flawless', 1);
+    }
+    if (MB.Secrets) MB.Secrets.clearCurse(this.run);
+    if (MB.Artifacts) MB.Artifacts.bossKilled(this);
     MB.Effects.shake(0.9);
     MB.Effects.burst(boss.root.position, boss.def.accent, 2);
     MB.UI.moneyRain();
@@ -1731,6 +1993,8 @@ MB.Game = {
     });
     MB.UI.setAttempts(this.run.attempts);
     MB.UI.setMoney(this.run.money, false);
+    if (MB.Stream) MB.Stream.end('victory');
+    if (MB.Combo) MB.Combo.reset();
   },
 
   proceedAfterVictory() {
@@ -1849,6 +2113,9 @@ MB.Game = {
     }
     this.setState('dead');
     this.victoryTimer = 0;
+    if (MB.Stream) MB.Stream.end('death');
+    if (MB.FinalBlow) MB.FinalBlow.cancel();
+    if (MB.Combo) MB.Combo.reset();
     MB.Input.setEnabled(false);
     MB.Input.setLook(false);
     MB.Input.unlock();
@@ -1909,6 +2176,8 @@ MB.Game = {
     MB.Cases.applyLoadout(MB.Player, this.profile);
     if (MB.Team) MB.Team.applyToPlayer(MB.Player, this.profile);
     if (MB.Classes) MB.Classes.applyToPlayer(MB.Player, this.profile);
+    if (MB.Properties) MB.Properties.applyToPlayer(MB.Player, this.profile);
+    if (MB.Pets) MB.Pets.applyToPlayer(MB.Player, this.profile);
     this.applyAdminToPlayer();
     this.applyWinterSetting();
     if (MB.Winter && MB.Winter.isActive()) {
@@ -1933,6 +2202,11 @@ MB.Game = {
     MB.Audio.startMusic('hub');
     MB.UI.setHubInventoryVisible(true);
     this.setState('hub');
+    if (MB.Stream) MB.Stream.stop();
+    if (MB.Combo) MB.Combo.reset();
+    if (MB.FinalBlow) MB.FinalBlow.cancel();
+    if (MB.Titles) MB.Titles.renderHud(this.profile);
+    if (MB.Pets) MB.Pets.renderHud(this.profile);
     if (MB.Touch && MB.Touch.refresh) MB.Touch.refresh();
     if (this.arena && this.arena.floor >= 2) {
       const progress = MB.Rules.floorProgress(this.run, this.arena.floor);
@@ -1946,9 +2220,10 @@ MB.Game = {
     MB.Player.update(dt, true);
     MB.Effects.update(dt);
     MB.World.update(dt);
+    this.updateArrows(dt);
     if (this.state !== 'hub') return;
     const baseY = MB.World.hubBaseY || 0;
-    if (MB.Player.pos.y < baseY - 45) {
+    if (MB.Player.pos.y < baseY - 45 && !MB.Player.adminFlight) {
       const safe = MB.World.hubLastSafe || this.arena.spawn;
       MB.Player.reset({ x: safe.x, y: safe.y == null ? baseY : safe.y, z: safe.z });
       MB.Cases.applyLoadout(MB.Player, this.profile);
@@ -1987,6 +2262,85 @@ MB.Game = {
       if (MB.Input.pressedOnce('KeyE')) {
         MB.Input.pressed.KeyE = false;
         this.startVeteran();
+      }
+      return;
+    }
+
+    // Мавзолей Безголового: дверь и выход.
+    const maus = this.arena && this.arena.mausoleum;
+    if (maus) {
+      const doorD = MB.Utils.dist2D(MB.Player.pos, maus.door);
+      if (doorD < maus.door.radius) {
+        if (!maus.open) {
+          MB.UI.prompt('E — ЗАКРЫТО: ПОБЕДИ МАГМОВОГО ГОЛЕМА');
+          if (MB.Input.pressedOnce('KeyE')) {
+            MB.Input.pressed.KeyE = false;
+            MB.UI.toast('ДВЕРЬ МАВЗОЛЕЯ ЗАПЕЧАТАНА', 'warn');
+          }
+        } else {
+          MB.UI.prompt('E — ВОЙТИ В МАВЗОЛЕЙ');
+          if (MB.Input.pressedOnce('KeyE')) {
+            MB.Input.pressed.KeyE = false;
+            MB.Player.pos.set(maus.spawn.x, maus.spawn.y, maus.spawn.z);
+            MB.UI.toast('МАВЗОЛЕЙ БЕЗГОЛОВОГО', 'info');
+            if (MB.Audio && MB.Audio.sfx) MB.Audio.sfx('portal');
+          }
+        }
+        return;
+      }
+      const exitD = MB.Utils.dist2D(MB.Player.pos, maus.exit);
+      if (exitD < 4) {
+        MB.UI.prompt('E — ВЫЙТИ ИЗ МАВЗОЛЕЯ');
+        if (MB.Input.pressedOnce('KeyE')) {
+          MB.Input.pressed.KeyE = false;
+          MB.Player.pos.set(maus.outside.x, maus.outside.y, maus.outside.z);
+          if (MB.Audio && MB.Audio.sfx) MB.Audio.sfx('portal');
+        }
+        return;
+      }
+    }
+
+    // Камео-персонажи.
+    const cameos = this.arena && this.arena.cameos ? this.arena.cameos : [];
+    let nearCameo = null;
+    let nearCameoD = 999;
+    for (let i = 0; i < cameos.length; i += 1) {
+      const cameo = cameos[i];
+      if (cameo.id === 'quirrel' && !cameo.down) continue;
+      const d = MB.Utils.dist2D(MB.Player.pos, cameo);
+      if (d < cameo.radius && d < nearCameoD) {
+        nearCameo = cameo;
+        nearCameoD = d;
+      }
+    }
+    if (nearCameo && MB.Cameos) {
+      MB.UI.prompt('E — ПОГОВОРИТЬ');
+      if (MB.Input.pressedOnce('KeyE')) {
+        MB.Input.pressed.KeyE = false;
+        MB.Cameos.talk(nearCameo.id);
+      }
+      return;
+    }
+
+    // Пасхалки в хабе.
+    const secrets = this.arena && this.arena.secrets ? this.arena.secrets : [];
+    let nearSecret = null;
+    let nearSecretD = 999;
+    for (let i = 0; i < secrets.length; i += 1) {
+      const secret = secrets[i];
+      const d = MB.Utils.dist2D(MB.Player.pos, secret);
+      if (d < secret.radius && d < nearSecretD) {
+        nearSecret = secret;
+        nearSecretD = d;
+      }
+    }
+    if (nearSecret && MB.Secrets) {
+      const can = MB.Secrets.available(nearSecret.id, this.run, this.profile);
+      MB.UI.prompt(MB.Secrets.prompt(nearSecret.id, can));
+      if (can && MB.Input.pressedOnce('KeyE')) {
+        MB.Input.pressed.KeyE = false;
+        MB.Secrets.interact(nearSecret.id, this);
+        if (nearSecret.id === 'star' && nearSecret.mesh) nearSecret.mesh.setEnabled(false);
       }
       return;
     }
@@ -2051,11 +2405,26 @@ MB.Game = {
     if (this.state !== 'menu') return;
     const def = MB.Cases.caseById(type);
     if (!def) return;
+    if (MB.Artifacts && def.elite) {
+      const state = MB.Artifacts.caseState(def);
+      if (state.locked) {
+        MB.UI.toast('КЕЙС ЗАКРЫТ: ' + state.reason, 'warn');
+        return;
+      }
+    }
     MB.UI.showCase(def, this.profile);
   },
 
   openCase(type) {
     if (this.state !== 'menu') return;
+    const def = MB.Cases.caseById(type);
+    if (MB.Artifacts && def && def.elite) {
+      const state = MB.Artifacts.caseState(def);
+      if (state.locked) {
+        MB.UI.toast('КЕЙС ЗАКРЫТ: ' + state.reason, 'warn');
+        return;
+      }
+    }
     const result = MB.Cases.open(this.profile, type);
     if (!result.ok) {
       if (result.reason === 'money') {
@@ -2069,8 +2438,18 @@ MB.Game = {
     }
     this.persistProfile();
     MB.Audio.sfx('cash');
+    if (MB.Quests) MB.Quests.track('case', 1);
+    if (MB.Titles) MB.Titles.trackCase(this.profile);
+    let petDrop = null;
+    if (MB.Pets) petDrop = MB.Pets.rollCaseDrop(this.profile);
+    if (petDrop) this.persistProfile();
     MB.UI.setProfile(this.profile);
-    MB.UI.showCaseResult(result, this.profile);
+    MB.UI.playCaseRoulette(result.caseDef, result, this.profile);
+    if (petDrop && MB.UI && MB.UI.toast) {
+      MB.UI.toast('ПИТОМЕЦ: ' + petDrop.pet.icon + ' ' + petDrop.pet.name.toUpperCase() +
+        ' · УР. ' + petDrop.level + (petDrop.duplicate ? ' · ПОВТОР' : ''), 'good');
+      if (MB.Audio && MB.Audio.sfx) MB.Audio.sfx('victory');
+    }
     MB.UI.setMoney(this.profile.wallet, true);
     MB.UI.updateMenu(this.profile);
   },
@@ -2109,7 +2488,7 @@ MB.Game = {
     MB.Input.setEnabled(true);
     MB.Input.setLook(true);
     if (MB.Audio.forceResume) MB.Audio.forceResume();
-    if (!MB.Input.lock()) {
+    if (!MB.Input.lock() && !MB.Input.safeMode) {
       MB.UI.toast('Кликни по экрану, чтобы захватить мышь', 'info');
     }
     MB.Audio.startMusic('hub');
@@ -2211,6 +2590,7 @@ MB.Game = {
     MB.Input.setLook(false);
     MB.Input.unlock();
     this.setState('final');
+    this.streamChoice = null;
   },
 
   finalAllClear() {
@@ -2234,6 +2614,10 @@ MB.Game = {
     if (this.run && !this.run.over) this.saveRunResult(0);
     this.run = null;
     this.currentBossId = null;
+    this.streamChoice = null;
+    if (MB.Stream) MB.Stream.stop();
+    if (MB.Combo) MB.Combo.reset();
+    if (MB.FinalBlow) MB.FinalBlow.cancel();
     if (this.boss) {
       this.boss.dispose();
       this.boss = null;
@@ -2263,6 +2647,7 @@ MB.Game = {
     if (this.noPause) return;
     if (this.state !== 'fight') return;
     this.setState('pause');
+    if (MB.FinalBlow) MB.FinalBlow.cancel();
     MB.Input.setEnabled(false);
     MB.Input.setLook(false);
     MB.UI.showPause();
@@ -2282,7 +2667,7 @@ MB.Game = {
     MB.Input.setLook(true);
     if (MB.Audio.forceResume) MB.Audio.forceResume();
     const lockRequested = MB.Input.lock();
-    if (!lockRequested) {
+    if (!lockRequested && !MB.Input.safeMode) {
       MB.UI.toast('Кликни по экрану, чтобы захватить мышь', 'info');
     }
     MB.Audio.startMusic('fight');
@@ -2304,6 +2689,7 @@ MB.Game = {
 
   onPointerLockError() {
     if (this.state !== 'fight' && this.state !== 'hub') return;
+    if (MB.Input && MB.Input.safeMode) return;
     MB.UI.toast('Браузер не захватил мышь. Кликни по экрану ещё раз', 'warn');
   },
 
@@ -2322,6 +2708,10 @@ MB.Game = {
         return;
       }
       if (e.code === 'Escape') {
+        if (self.state === 'streamPrompt') {
+          self.chooseStream(false);
+          return;
+        }
         if (self.hubInventoryOpen) {
           self.closeHubInventory();
           return;

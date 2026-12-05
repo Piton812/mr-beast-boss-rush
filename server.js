@@ -75,6 +75,24 @@ const server = http.createServer(function (req, res) {
     return res.end(body);
   }
 
+  // Ссылки-приглашения для друзей (LAN + localhost).
+  if (urlPath === '/invite') {
+    const lan = lanAddresses();
+    const urls = lan.map(function (item) {
+      const ws = 'ws://' + item.address + ':' + activePort;
+      return 'http://' + item.address + ':' + activePort + '/?mp=1&server=' + encodeURIComponent(ws);
+    });
+    const localWs = 'ws://127.0.0.1:' + activePort;
+    urls.push('http://127.0.0.1:' + activePort + '/?mp=1&server=' + encodeURIComponent(localWs));
+    const body = JSON.stringify({ port: activePort, urls: urls }, null, 2);
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Access-Control-Allow-Origin': '*'
+    });
+    return res.end(body);
+  }
+
   // Открыть экран мультиплеера по короткому адресу.
   if (urlPath === '/multiplayer' || urlPath === '/mp') {
     res.writeHead(302, { Location: '/?mp=1', 'Cache-Control': 'no-store' });
@@ -555,6 +573,11 @@ server.on('listening', function () {
   console.log('   Ctrl+C или закрыть окно — остановить сервер');
   console.log('  ==============================================');
   console.log('   МУЛЬТИПЛЕЕР: ' + url + '?mp=1');
+  if (lan.length) {
+    const inviteWs = 'ws://' + lan[0].address + ':' + activePort;
+    console.log('   ПРИГЛАШЕНИЕ: http://' + lan[0].address + ':' + activePort +
+      '/?mp=1&server=' + encodeURIComponent(inviteWs));
+  }
   console.log('   Лобби живут, пока открыто это окно.');
   console.log('  ==============================================');
   console.log('');

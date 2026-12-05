@@ -6,11 +6,11 @@ cd /d "%~dp0"
 where node >nul 2>nul
 if errorlevel 1 (
   echo.
-  echo   Node.js не найден.
-  echo   Установи бесплатно: https://nodejs.org  ^( LTS ^)
+  echo   Node.js не найден — открываю игру без сервера.
+  echo   Интернет для игры не нужен, запускаю index.html напрямую.
   echo.
-  pause
-  exit /b 1
+  start "" "%~dp0index.html"
+  exit /b 0
 )
 
 echo Запускаю MR BEAST: БОСС-РАШ...

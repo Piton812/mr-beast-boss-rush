@@ -44,6 +44,31 @@ MB.Player = {
   teamDodge: 0,
   classDamageMul: 1,
   classDodge: 0,
+  propertySpeedMul: 1,
+  propertyDamageMul: 1,
+  petDamageMul: 1,
+  petSpeedMul: 1,
+  petDodge: 0,
+  petCounter: 0,
+  petLifesteal: 0,
+  petFireDps: 0,
+  petStunChance: 0,
+  petFly: false,
+  comboDamageMul: 1,
+  streamDamageMul: 1,
+  artifactDamageMul: 1,
+  artifactSpeedMul: 1,
+  artifactAttackSpeedFactor: 1,
+  artifactInvulnT: 0,
+  artifactShield: 0,
+  artifactReflectT: 0,
+  artifactReflectPercent: 0,
+  artifactExecute: false,
+  artifactExecuteT: 0,
+  artifactDragonT: 0,
+  artifactDragonDps: 0,
+  artifactHpSaved: 0,
+  artifactHpRestoreT: 0,
   dashMul: 1,
   extraArrows: 0,
   regenRate: 0,
@@ -153,6 +178,16 @@ MB.Player = {
     this.invulnT = 0;
     this.teamDodge = 0;
     this.bowMul = 1;
+    this.petDamageMul = 1;
+    this.petSpeedMul = 1;
+    this.petDodge = 0;
+    this.petCounter = 0;
+    this.petLifesteal = 0;
+    this.petFireDps = 0;
+    this.petStunChance = 0;
+    this.petFly = false;
+    this.comboDamageMul = 1;
+    this.streamDamageMul = 1;
     this.regenAcc = 0;
     this.robotActive = false;
     this.robotRefillT = 0;
@@ -336,7 +371,13 @@ MB.Player = {
   damageScale() {
     const admin = this.damageMul == null ? 1 : this.damageMul;
     const cls = this.classDamageMul == null ? 1 : this.classDamageMul;
-    return admin * cls;
+    const property = this.propertyDamageMul == null ? 1 : this.propertyDamageMul;
+    if (this.artifactExecute) return 1000000;
+    const artifact = this.artifactDamageMul == null ? 1 : this.artifactDamageMul;
+    const pet = this.petDamageMul == null ? 1 : this.petDamageMul;
+    const combo = this.comboDamageMul == null ? 1 : this.comboDamageMul;
+    const stream = this.streamDamageMul == null ? 1 : this.streamDamageMul;
+    return admin * cls * property * artifact * pet * combo * stream;
   },
 
   swordDamage() {
@@ -385,14 +426,32 @@ MB.Player = {
     if (this.dead || this.mode !== 'fight') return false;
     if (MB.Game && MB.Game.godMode) return false;
     if (this.dashT > 0 || this.invulnT > 0) return false;
+    if (this.artifactInvulnT > 0) {
+      MB.Effects.spark(this.pos.add(new BABYLON.Vector3(0, 1, 0)), '#ffffff', 8, 4);
+      return false;
+    }
+    if (this.artifactShield > 0 && kind !== 'artifact') {
+      this.artifactShield -= 1;
+      this.invulnT = 0.25;
+      MB.Effects.spark(this.pos.add(new BABYLON.Vector3(0, 1, 0)), '#8ef0ff', 12, 5);
+      MB.UI.toast('ЩИТ АРТЕФАКТА! ОСТАЛОСЬ: ' + this.artifactShield, 'good');
+      return false;
+    }
     const noDodge = kind === 'fall' || kind === 'drown' || kind === 'void' ||
       kind === 'lava' || kind === 'hazard' || kind === 'darkness';
-    const dodge = Math.min(1, (this.teamDodge || 0) + (this.classDodge || 0));
+    const dodge = Math.min(0.75, (this.teamDodge || 0) + (this.classDodge || 0) +
+      (this.petDodge || 0));
     if (dodge > 0 && !noDodge && Math.random() < dodge) {
       this.invulnT = 0.28;
       MB.Effects.spark(this.pos.add(new BABYLON.Vector3(0, 1, 0)), '#4dc9ff', 12, 5);
-      MB.UI.toast(this.teamDodge > 0 ? 'КРИС: УКЛОНЕНИЕ!' : 'УКЛОНЕНИЕ!', 'good');
+      if (this.petDodge > 0) {
+        MB.UI.toast('ПИТОМЕЦ: УКЛОНЕНИЕ!', 'good');
+      } else {
+        MB.UI.toast(this.teamDodge > 0 ? 'КРИС: УКЛОНЕНИЕ!' : 'УКЛОНЕНИЕ!', 'good');
+      }
       MB.Audio.sfx('dash');
+      if (MB.Pets) MB.Pets.onDodge(this);
+      if (MB.Stream) MB.Stream.event('dodge');
       return false;
     }
     const cfg = MB.Config.player;
@@ -407,6 +466,7 @@ MB.Player = {
       return false;
     }
     let dmg = amount * (this.adminBossDamage == null ? 1 : this.adminBossDamage);
+    if (MB.Secrets) dmg *= MB.Secrets.damageMul();
     // Дёрновая армия, магмовые удары и лава бьют сквозь любую броню:
     // только щит может смягчить удар.
     const armorBypass = kind === 'dirt' || kind === 'magma' || kind === 'lava' ||
@@ -424,6 +484,11 @@ MB.Player = {
     if (reflect > 0 && MB.Game && MB.Game.boss && MB.Game.boss.alive && kind !== 'reflect') {
       MB.Game.boss.takeDamage(Math.max(1, Math.round(dmg * reflect)), 'reflect',
         new BABYLON.Vector3(this.pos.x, this.pos.y + 1, this.pos.z));
+    }
+    if (this.artifactReflectT > 0 && MB.Game && MB.Game.boss && MB.Game.boss.alive &&
+      kind !== 'reflect' && kind !== 'artifact') {
+      MB.Game.boss.takeDamage(Math.max(1, Math.round(dmg * (this.artifactReflectPercent || 0.5))),
+        'reflect', new BABYLON.Vector3(this.pos.x, this.pos.y + 1, this.pos.z));
     }
     this.hp -= dmg;
     this.invulnT = cfg.invulnAfterHit;
@@ -496,7 +561,7 @@ MB.Player = {
     if (this.hooks.onPoison) this.hooks.onPoison(this.poisonT);
   },
 
-  // Иссушение: урон и ослабление лечения (некромант, визер-скелеты, Мерзость).
+  // Иссушение: урон и ослабление лечения (некромант, визер-скелеты).
   applyWither(seconds, dps, healCut) {
     this.witherT = Math.max(this.witherT, seconds || 5);
     this.witherDps = Math.max(this.witherDps, dps || 3);
@@ -550,8 +615,9 @@ MB.Player = {
   update(dt, active) {
     const cfg = MB.Config.player;
     this.t += dt;
-    this.swordCd = Math.max(0, this.swordCd - dt);
-    this.bowCd = Math.max(0, this.bowCd - dt);
+    const attackDt = dt * (this.artifactAttackSpeedFactor || 1);
+    this.swordCd = Math.max(0, this.swordCd - attackDt);
+    this.bowCd = Math.max(0, this.bowCd - attackDt);
     this.dashCd = Math.max(0, this.dashCd - dt);
     this.potionCd = Math.max(0, this.potionCd - dt);
     if (this.adminAutoPotions && !this.dead &&
@@ -716,6 +782,12 @@ MB.Player = {
       const look = MB.Input.consumeMouse();
       this.yaw += look.dx * sens;
       this.pitch += look.dy * sens * (invert ? -1 : 1);
+      const padLook = MB.Input.padLook;
+      if (padLook && (padLook.x || padLook.y)) {
+        const padCfg = MB.Config.gamepad || { lookSpeed: 2.6, lookSpeedY: 1.9 };
+        this.yaw += (padLook.x || 0) * padCfg.lookSpeed * dt;
+        this.pitch += (padLook.y || 0) * padCfg.lookSpeedY * dt * (invert ? -1 : 1);
+      }
       this.pitch = MB.Utils.clamp(this.pitch, MB.Config.camera.minPitch, MB.Config.camera.maxPitch);
     } else {
       MB.Input.consumeMouse();
@@ -729,10 +801,16 @@ MB.Player = {
       return;
     }
 
-    const ix = (MB.Input.down('KeyD') || MB.Input.down('ArrowRight') ? 1 : 0) -
-      (MB.Input.down('KeyA') || MB.Input.down('ArrowLeft') ? 1 : 0);
-    const iz = (MB.Input.down('KeyW') || MB.Input.down('ArrowUp') ? 1 : 0) -
-      (MB.Input.down('KeyS') || MB.Input.down('ArrowDown') ? 1 : 0);
+    const padMove = MB.Input.padMove || { x: 0, y: 0 };
+    let ix = (MB.Input.down('KeyD') || MB.Input.down('ArrowRight') ? 1 : 0) -
+      (MB.Input.down('KeyA') || MB.Input.down('ArrowLeft') ? 1 : 0) + (padMove.x || 0);
+    let iz = (MB.Input.down('KeyW') || MB.Input.down('ArrowUp') ? 1 : 0) -
+      (MB.Input.down('KeyS') || MB.Input.down('ArrowDown') ? 1 : 0) + (padMove.y || 0);
+    const wishLen = Math.hypot(ix, iz);
+    if (wishLen > 1) {
+      ix /= wishLen;
+      iz /= wishLen;
+    }
 
     const fwd = this.getForward();
     const right = new BABYLON.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
@@ -746,6 +824,9 @@ MB.Player = {
     let speed = cfg.speed * (this.mode === 'hub' ? (cfg.hubSpeed || 1) : 1) *
       (this.shielding ? cfg.shield.slow : 1) * this.slowFactor * this.freezeFactor *
       (this.speedMul == null ? 1 : this.speedMul) *
+      (this.propertySpeedMul == null ? 1 : this.propertySpeedMul) *
+      (this.artifactSpeedMul == null ? 1 : this.artifactSpeedMul) *
+      (this.petSpeedMul == null ? 1 : this.petSpeedMul) *
       (this.winterBoost ? 1.15 : 1);
     if (this.inWater) speed *= wcfg.moveScale;
     // Лёд: выше максимальная скорость, но инерция сильнее (см. grip ниже).
@@ -790,6 +871,15 @@ MB.Player = {
       this.vel.y = MB.Utils.damp(this.vel.y, lift + (upE ? 8 : 0) - (dive ? 10 : 0), 2.5, dt);
       this.vel.x = MB.Utils.damp(this.vel.x, fwd.x * 20, 2.0, dt);
       this.vel.z = MB.Utils.damp(this.vel.z, fwd.z * 20, 2.0, dt);
+    } else if (this.petFly && !this.inWater) {
+      const up = canControl && MB.Input.down('Space');
+      const down = canControl && (MB.Input.down('ControlLeft') ||
+        MB.Input.down('ControlRight') || MB.Input.down('KeyC') ||
+        MB.Input.down('ShiftLeft'));
+      let targetVy = 0;
+      if (up) targetVy = 7.5;
+      else if (down) targetVy = -7.5;
+      this.vel.y = MB.Utils.damp(this.vel.y, targetVy, 8, dt);
     } else if (this.robotActive) {
       const up = canControl && MB.Input.down('Space');
       const down = canControl && (MB.Input.down('ControlLeft') || MB.Input.down('ControlRight') || MB.Input.down('KeyC'));
@@ -851,8 +941,9 @@ MB.Player = {
       this.fallPeak = Math.min(this.fallPeak, this.pos.y);
     }
     if (this.robotActive) {
-      this.pos.y = MB.Utils.clamp(this.pos.y, 0.15, 34);
-      if (this.pos.y >= 33.9 && this.vel.y > 0) this.vel.y = 0;
+      const flightBase = (world && world.hub) ? (world.hubBaseY || 0) : 0;
+      this.pos.y = MB.Utils.clamp(this.pos.y, flightBase + 0.15, flightBase + 34);
+      if (this.pos.y >= flightBase + 33.9 && this.vel.y > 0) this.vel.y = 0;
     } else if (this.inWater) {
       const seabedY = (world && world.seabedY ? world.seabedY : wcfg.seabed) + 1;
       this.pos.y = MB.Utils.clamp(this.pos.y, seabedY, this.waterY + 0.5);
@@ -910,7 +1001,7 @@ MB.Player = {
       this.instantKill('void');
     }
 
-    this.handleWeapons(dt, combat && canControl);
+    this.handleWeapons(dt, canControl);
     this.applyCamera();
 
     if (this.hand) {
@@ -1121,6 +1212,7 @@ MB.Player = {
       MB.Audio.sfx('potion');
       MB.Effects.spark(this.pos.add(new BABYLON.Vector3(0, 1, 0)), '#ff5d6c', 10, 3);
       if (this.hooks.onPotion) this.hooks.onPotion(healed, this.potions);
+      if (MB.Quests) MB.Quests.track('potion', 1);
     }
   },
 
@@ -1168,6 +1260,7 @@ MB.Player = {
         color: weapon.color || '#8ef0ff'
       });
     }
+    if (MB.Quests) MB.Quests.track('ult', 1);
     return true;
   },
 

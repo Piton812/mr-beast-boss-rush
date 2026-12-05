@@ -87,6 +87,117 @@ MB.Items = {
     });
     this.buildBossLoot();
     this.removeArmorHearts();
+    this.buildRarityCases();
+  },
+
+  // Шесть кейсов по редкости. Пулы собираются из каталога, но БЕЗ вещей боссов:
+  // bossDrops, dropTables и сгенерированного bossLoot.
+  buildRarityCases() {
+    const bossDrops = MB.Data.bossDrops || {};
+    const dropTables = MB.Data.dropTables || {};
+    const bossLoot = MB.Data.bossLoot || {};
+    const excluded = {};
+    Object.keys(bossDrops).forEach(function (bossId) {
+      const item = bossDrops[bossId] && bossDrops[bossId].item;
+      if (item && item.id) excluded[item.id] = true;
+    });
+    Object.keys(dropTables).forEach(function (bossId) {
+      (dropTables[bossId] || []).forEach(function (entry) {
+        if (entry && entry.itemId) excluded[entry.itemId] = true;
+      });
+    });
+    Object.keys(bossLoot).forEach(function (bossId) {
+      const table = bossLoot[bossId] || {};
+      ['armor', 'sword', 'quiver'].forEach(function (kind) {
+        (table[kind] || []).forEach(function (item) {
+          if (item && item.id) excluded[item.id] = true;
+        });
+      });
+      if (table.robot && table.robot.id) excluded[table.robot.id] = true;
+    });
+
+    const byRarity = {
+      common: [], uncommon: [], rare: [], epic: [],
+      mythic: [], legendary: [], ultra: []
+    };
+    Object.keys(this.catalog || {}).forEach(function (id) {
+      const item = MB.Items.catalog[id];
+      if (!item || excluded[item.id]) return;
+      if (['sword', 'armor', 'quiver', 'robot'].indexOf(item.kind) < 0) return;
+      if (!byRarity[item.rarity]) return;
+      byRarity[item.rarity].push(item);
+    });
+
+    const defs = [
+      {
+        id: 'common', name: 'ОБЫЧНЫЙ КЕЙС', cost: 50000, icon: '📦', color: '#9aa3ad',
+        rarities: ['common', 'uncommon'],
+        desc: 'Обычные и необычные вещи: мечи, броня, колчаны и роботы.'
+      },
+      {
+        id: 'rare', name: 'РЕДКИЙ КЕЙС', cost: 70000, icon: '💎', color: '#4de8d0',
+        rarities: ['rare'],
+        desc: 'Только редкие вещи: мечи, броня, колчаны и роботы.'
+      },
+      {
+        id: 'epic', name: 'ЭПИЧЕСКИЙ КЕЙС', cost: 100000, icon: '🔮', color: '#b06cff',
+        rarities: ['epic'],
+        desc: 'Только эпические вещи: мечи, броня, колчаны и роботы.'
+      },
+      {
+        id: 'mythic', name: 'МИФИЧЕСКИЙ КЕЙС', cost: 120000, icon: '🔥', color: '#ff3b3b',
+        rarities: ['mythic'],
+        desc: 'Только мифические вещи: мечи, броня, колчаны и роботы.'
+      },
+      {
+        id: 'legendary', name: 'ЛЕГЕНДАРНЫЙ КЕЙС', cost: 150000, icon: '👑', color: '#ffd400',
+        rarities: ['legendary'],
+        desc: 'Только легендарные вещи: мечи, броня, колчаны и роботы.'
+      },
+      {
+        id: 'ultra', name: 'УЛЬТРА КЕЙС', cost: 200000, icon: '🌌', color: '#ffffff',
+        rarities: ['ultra'],
+        desc: 'Только ультра-вещи: мечи, броня, колчаны и роботы.'
+      }
+    ];
+
+    const cases = {};
+    defs.forEach(function (def) {
+      const pool = [];
+      def.rarities.forEach(function (rarity) {
+        (byRarity[rarity] || []).forEach(function (item) {
+          const copy = {};
+          Object.keys(item).forEach(function (key) { copy[key] = item[key]; });
+          copy.weight = 1;
+          pool.push(copy);
+        });
+      });
+      cases[def.id] = {
+        id: def.id,
+        name: def.name,
+        cost: def.cost,
+        kind: 'mixed',
+        icon: def.icon,
+        color: def.color,
+        desc: def.desc,
+        rarity: def.rarities[0],
+        rarities: def.rarities.slice(),
+        items: pool
+      };
+    });
+    MB.Data.cases = cases;
+    MB.Data.bossItemIds = excluded;
+    this.buildEliteCases();
+    return cases;
+  },
+
+  // Элитные кейсы особняка: только легендарные и ультра вещи.
+  buildEliteCases() {
+    // Элитные кейсы полностью переехали в artifacts.js:
+    // 8 кейсов по 5 активных артефактов, без старого снаряжения.
+    if (MB.Artifacts && MB.Artifacts.buildCases) return MB.Artifacts.buildCases();
+    MB.Data.eliteCases = {};
+    return MB.Data.eliteCases;
   },
 
   removeArmorHearts() {

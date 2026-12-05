@@ -38,9 +38,13 @@ MB.BossAI = {
       animName: null, animT: 0, animDur: 0,
       lunge: null, lungeY: 0,
       burnT: 0, burnDps: 0, burnTick: 0,
+      stunT: 0, freezeT: 0, timeStopT: 0,
+      qteLock: false, finalBlowArmed: false, finalBlowDone: false,
+      artifactSlowT: 0, artifactSlowFactor: 1,
 
       takeDamage(n, kind, point) {
         if (!b.alive) return 0;
+        if (b.qteLock) return 0;
         // Иммунитет к типам урона (например, чешуя Дракона Края не пробивается луком).
         if (def.immune && def.immune.indexOf(kind) >= 0) {
           if (b.t - (b.immuneHintAt || -9) > 2.5) {
@@ -163,6 +167,12 @@ MB.BossAI = {
           MB.UI.toast(def.name + ': ЯРОСТЬ', 'bad');
         }
 
+        if (!b.finalBlowArmed && b.hp <= b.maxHp * 0.1 && MB.FinalBlow &&
+          MB.FinalBlow.canUse && MB.FinalBlow.canUse(b, kind)) {
+          b.finalBlowArmed = true;
+          if (b.hp <= 0) b.hp = 1;
+          MB.FinalBlow.trigger(b);
+        }
         if (b.hp <= 0) b.die();
         return dmg;
       },
@@ -248,11 +258,25 @@ MB.BossAI = {
           return;
         }
 
-        if (b.frozen) {
+        b.stunT = Math.max(0, (b.stunT || 0) - dt);
+        b.freezeT = Math.max(0, (b.freezeT || 0) - dt);
+        b.timeStopT = Math.max(0, (b.timeStopT || 0) - dt);
+        if (b.artifactSlowT > 0) {
+          b.artifactSlowT = Math.max(0, b.artifactSlowT - dt);
+          if (b.artifactSlowT <= 0) b.artifactSlowFactor = 1;
+        }
+        const stopped = b.stunT > 0 || b.freezeT > 0 || b.timeStopT > 0;
+        if (b.frozen || stopped) {
           b.model.update(dt, {
             t: b.t, moving: false, phase: b.phase, state: b.state,
             anim: b.animName, animT: b.animT, animDur: b.animDur
           });
+          if (stopped && Math.random() < 0.2) {
+            MB.Effects.spark(
+              new BABYLON.Vector3(b.root.position.x,
+                b.root.position.y + b.height * 0.45, b.root.position.z),
+              b.freezeT > 0 ? '#8ef0ff' : '#ffe36a', 2, 2);
+          }
           return;
         }
 
@@ -269,6 +293,8 @@ MB.BossAI = {
           }
         }
 
+        const prevX = b.root.position.x;
+        const prevZ = b.root.position.z;
         b.moving = false;
         if (b.charge) {
           const c = b.charge;
@@ -305,6 +331,12 @@ MB.BossAI = {
           b.root.position.z = l.from.z + (l.to.z - l.from.z) * k;
           b.lungeY = Math.sin(k * Math.PI) * (l.height || 5);
           if (l.t <= 0) b.lunge = null;
+        }
+
+        if (b.artifactSlowT > 0) {
+          const k = b.artifactSlowFactor == null ? 0.5 : b.artifactSlowFactor;
+          b.root.position.x = prevX + (b.root.position.x - prevX) * k;
+          b.root.position.z = prevZ + (b.root.position.z - prevZ) * k;
         }
 
         // Неподвижные боссы (ифрит, кракен, магмовый голем) не смещаются:
@@ -432,7 +464,7 @@ MB.BossAI = {
             player.pos.x - m.root.position.x, 0, player.pos.z - m.root.position.z
           );
 
-          // Эндермен-фантом Мерзости Пустоты: телепортируется к игроку.
+          // Телепортирующийся миньон: прыгает к игроку.
           if (m.kind === 'enderman') {
             if (m.teleportCd == null) m.teleportCd = 3 + Math.random() * 2;
             m.teleportCd -= dt;
@@ -1573,6 +1605,25 @@ MB.BossAI = {
           MB.Models.box(scene, 'wsBow', 0.08, 1.15, 0.08, '#2a1a10', root, 0.34, 1.05, 0.1, { rot: [0, 0, 0.2] });
           MB.Models.box(scene, 'wsLegL', 0.16, 0.72, 0.16, '#252525', root, -0.14, 0.36, 0);
           MB.Models.box(scene, 'wsLegR', 0.16, 0.72, 0.16, '#252525', root, 0.14, 0.36, 0);
+        } else if (type === 'keeper_clone') {
+          kind = 'keeper_clone';
+          hp = 55;
+          speed = 3.8;
+          dmg = 12;
+          color = '#c9a227';
+          MB.Models.box(scene, 'kcBody', 0.6, 1.0, 0.4, color, root, 0, 1.05, 0);
+          MB.Models.box(scene, 'kcHead', 0.48, 0.48, 0.48, '#e0b84a', root, 0, 1.78, 0);
+          MB.Models.box(scene, 'kcEyeL', 0.1, 0.1, 0.05, '#ffd400', root, -0.12, 1.82, 0.25,
+            { glow: '#ffd400' });
+          MB.Models.box(scene, 'kcEyeR', 0.1, 0.1, 0.05, '#ffd400', root, 0.12, 1.82, 0.25,
+            { glow: '#ffd400' });
+          MB.Models.box(scene, 'kcTie', 0.14, 0.55, 0.06, '#14100a', root, 0, 1.2, 0.23);
+          MB.Models.box(scene, 'kcSafe', 0.32, 0.32, 0.08, '#ffd400', root, 0, 1.05, 0.24,
+            { glow: '#8a5f10' });
+          MB.Models.box(scene, 'kcArmL', 0.16, 0.75, 0.16, color, root, -0.4, 1.0, 0);
+          MB.Models.box(scene, 'kcArmR', 0.16, 0.75, 0.16, color, root, 0.4, 1.0, 0);
+          MB.Models.box(scene, 'kcLegL', 0.2, 0.75, 0.2, '#2a1e08', root, -0.16, 0.38, 0);
+          MB.Models.box(scene, 'kcLegR', 0.2, 0.75, 0.2, '#2a1e08', root, 0.16, 0.38, 0);
         } else if (type === 'enderman') {
           kind = 'enderman';
           hp = 70;

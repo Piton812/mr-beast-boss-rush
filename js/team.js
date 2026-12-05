@@ -59,6 +59,7 @@ MB.Team = {
       return { ok: false, reason: 'money', member: member, missing: price - wallet };
     }
     profile.wallet = wallet - price;
+    profile.spent = Math.max(0, parseInt(profile.spent, 10) || 0) + price;
     profile.team.push(id);
     return { ok: true, member: member, price: price, wallet: profile.wallet };
   },

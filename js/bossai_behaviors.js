@@ -799,84 +799,66 @@ MB.BossAI.behaviors.leviathan = function (b, p, dt, H) {
   }
 };
 
-// ---------- Мерзость Пустоты (финальный босс) ----------
-// ТЗ: Gravity_Anomaly (левитация и сброс), Void_Beam (разрушает укрытия),
-//      Phase_Shift (телепорт, фантомы-эндермены, взрывные снаряды).
+// ---------- Хранитель Контракта (секретный босс) ----------
+// Золотой казначей: монетные залпы, зоны контракта, печать долга и клоны.
 MB.BossAI.behaviors.contract_keeper = function (b, p, dt, H) {
-  b.flyY = 3.0;
+  b.flyY = 0;
   if (!b.styleSign) b.styleSign = Math.random() < 0.5 ? -1 : 1;
   const d = H.dist(b, p);
 
-  H.keepDistance(b, p, 16, 26, 8, dt);
-  H.moveStyle(b, dt, { approach: 0.3, strafe: 0.45 });
-  if (b.style !== 'wait') H.strafe(b, p, 20, 6, dt, b.styleSign);
+  H.keepDistance(b, p, 10, 18, 7, dt);
+  H.moveStyle(b, dt, { approach: 0.45, strafe: 0.35 });
+  if (b.style !== 'wait') H.strafe(b, p, 16, 6, dt, b.styleSign);
 
-  // --- Gravity_Anomaly ---
-  if (H.cool(b, 'gravity', b.phase > 1 ? 7 : 9)) {
-    const pt = { x: p.pos.x, z: p.pos.z };
-    MB.Effects.telegraphCircle(pt, 8, 0.8, '#b06cff');
-    MB.UI.toast('АНОМАЛИЯ ГРАВИТАЦИИ — ТЕБЯ ПОДБРОСИТ!', 'bad');
-    H.delayed(b, 0.8, function () {
-      if (!p.dead && MB.Utils.dist2D(b.root.position, p.pos) < 34) {
-        H.levitatePlayer(b, 15, 1.2);
-        MB.Effects.burst(new BABYLON.Vector3(p.pos.x, 1, p.pos.z), '#b06cff', 2);
-      }
-      H.lingering(b, pt, 6, 3.5, 10, '#8ef0ff');
-    });
-  }
-
-  // --- Void_Beam: луч разрушает укрытия ---
-  if (H.cool(b, 'voidBeam', 6.5)) {
-    H.beam(b, {
-      damage: 24, delay: 1.0, width: 2.6, color: '#b06cff', hitWidth: 2.2,
-      minHearts: 2.5
-    });
-    H.delayed(b, 1.05, function () {
-      const broken = H.shatterCover(b, 26);
-      if (broken > 0) {
-        MB.Effects.shake(0.7);
-        MB.UI.toast('ЛУЧ ПУСТОТЫ РАЗРУШИЛ УКРЫТИЯ: ' + broken, 'warn');
-      }
-    });
-    MB.UI.toast('ЛУЧ ПУСТОТЫ!', 'bad');
-  }
-
-  // --- Phase_Shift: телепорт, фантомы, взрывные сферы ---
-  if (b.phase > 1 && H.cool(b, 'shift', 10)) {
-    H.teleport(b, H.randomPoint(b, 14, 26));
-    H.summon(b, 2, 'enderman');
-    MB.Effects.burst(b.root.position, '#8ef0ff', 2);
-    MB.UI.toast('ФАЗОВЫЙ СДВИГ — ФАНТОМЫ ПУСТОТЫ!', 'bad');
-    for (let i = 0; i < (b.phase > 2 ? 4 : 2); i += 1) {
-      H.delayed(b, 0.6 + i * 0.25, function () {
-        H.shoot(b, {
-          pos: H.headPos(b),
-          dir: new BABYLON.Vector3(
-            p.pos.x - b.root.position.x,
-            p.pos.y + 1 - b.root.position.y,
-            p.pos.z - b.root.position.z
-          ).normalize(),
-          kind: 'orb', color: '#b06cff', speed: 20, damage: 16,
-          radius: 0.7, effect: 'explode', effectPower: 10, splashRadius: 5
-        });
-      });
-    }
-  }
-
-  // --- Тёмные сферы с иссушением ---
-  if (H.cool(b, 'orbs', 3.4)) {
+  // --- Монетный залп ---
+  if (H.cool(b, 'coins', b.phase > 1 ? 2.7 : 3.6)) {
     H.volley(b, p, {
-      count: b.phase > 1 ? 5 : 3, spread: 0.2, speed: 19,
-      damage: 12, kind: 'orb', color: '#b06cff', radius: 0.55,
-      effect: 'wither', effectTime: 4, effectDps: 3
+      count: b.phase > 2 ? 6 : (b.phase > 1 ? 5 : 3),
+      spread: 0.22, speed: 17, damage: 11,
+      kind: 'orb', color: '#ffd400', radius: 0.5,
+      slowT: 2.5, slowFactor: 0.6
+    });
+    MB.UI.toast('ХРАНИТЕЛЬ БРОСАЕТ МОНЕТЫ!', 'bad');
+  }
+
+  // --- Контракт: подпиши или заплати ---
+  if (H.cool(b, 'contract', b.phase > 1 ? 5.5 : 7.5)) {
+    const pt = { x: p.pos.x, z: p.pos.z };
+    MB.Effects.telegraphCircle(pt, 7, 1.0, '#ffd400');
+    MB.UI.toast('ПОДПИШИ КОНТРАКТ — ИЛИ ЗАПЛАТИШЬ!', 'bad');
+    H.delayed(b, 1.0, function () {
+      if (!p.dead && MB.Utils.dist2D(b.root.position, p.pos) < 30 &&
+        MB.Utils.dist2D(pt, p.pos) < 7.5) {
+        p.takeDamage(18, 'contract', { minHearts: 1.5 });
+      }
+      H.lingering(b, pt, 5.5, 4, 9, '#ffd400');
+      MB.Effects.spark(new BABYLON.Vector3(pt.x, 1, pt.z), '#ffd400', 16, 5);
     });
   }
 
-  if (d < 12 && H.cool(b, 'slam', 5)) {
-    H.shockwave(b, 10, 20, '#b06cff', { minHearts: 2 });
-    if (!p.dead && p.applyPull) {
-      p.applyPull({ x: b.root.position.x, z: b.root.position.z }, 9, 0.6);
+  // --- Печать долга вблизи ---
+  if (d < 10 && H.cool(b, 'seal', 5.5)) {
+    H.shockwave(b, 9, 18, '#ffd400', { minHearts: 2 });
+    MB.UI.toast('ПЕЧАТЬ ДОЛГА!', 'bad');
+  }
+
+  // --- Клоны контракта ---
+  if (b.phase > 1 && H.cool(b, 'clones', 12)) {
+    H.summon(b, b.phase > 2 ? 3 : 2, 'keeper_clone');
+    MB.Effects.burst(b.root.position, '#ffd400', 2);
+    MB.UI.toast('КОНТРАКТ КЛОНИРУЕТ СЕБЯ!', 'bad');
+  }
+
+  // --- Золотой дождь в ярости ---
+  if (b.phase > 2 && H.cool(b, 'rain', 8)) {
+    for (let i = 0; i < 5; i += 1) {
+      H.fallingRock(b, {
+        x: p.pos.x + MB.Utils.rand(-11, 11),
+        z: p.pos.z + MB.Utils.rand(-11, 11)
+      }, 0.9 + i * 0.16, 22, 3.4, '#ffd400', { shape: 'sphere', size: 1.3 });
     }
+    MB.UI.toast('ЗОЛОТОЙ ДОЖДЬ КОНТРАКТОВ!', 'bad');
+    MB.Effects.shake(0.6);
   }
 };
 

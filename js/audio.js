@@ -16,10 +16,12 @@ MB.Audio = {
   musicAudioReady: false,
   musicAudioBroken: false,
   musicVolume: 0.45,
+  currentTrack: '',
   musicFallbackWarned: false,
   active: [],
   backgroundPaused: false,
   lifecycleBound: false,
+  watchdogTimer: null,
 
   init() {
     this.initMusicTrack();
@@ -58,8 +60,10 @@ MB.Audio = {
       const audio = new window.Audio();
       audio.preload = 'auto';
       audio.loop = true;
-      audio.volume = this.musicVolume;
+      audio.muted = this.muted || !this.musicEnabled;
+      audio.volume = (this.muted || !this.musicEnabled) ? 0 : this.musicVolume;
       audio.src = cfg.track;
+      this.currentTrack = cfg.track || '';
       audio.addEventListener('error', () => {
         this.musicAudioBroken = true;
         this.musicAudioReady = false;
@@ -79,20 +83,43 @@ MB.Audio = {
     }
   },
 
+  ensureTrack(src) {
+    if (!src || !this.musicAudio || this.musicAudioBroken) return;
+    if (this.currentTrack === src) return;
+    this.currentTrack = src;
+    this.musicAudioReady = false;
+    try {
+      this.musicAudio.src = src;
+      this.musicAudio.load();
+    } catch (e) { /* пусто */ }
+  },
+
   bindLifecycle() {
     if (this.lifecycleBound) return;
     this.lifecycleBound = true;
     const self = this;
-    window.addEventListener('pagehide', function () { self.shutdown(); });
+    window.addEventListener('pagehide', function () { self.hardStop(); });
     window.addEventListener('beforeunload', function () { self.shutdown(); });
     window.addEventListener('blur', function () { self.pauseForBackground(); });
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) self.pauseForBackground();
     });
+    document.addEventListener('freeze', function () { self.hardStop(); });
+    // Watchdog не зависит от render loop: если окно потеряло фокус,
+    // музыка и звуки глушатся даже в фоновой вкладке.
+    if (!this.watchdogTimer) {
+      this.watchdogTimer = setInterval(function () {
+        if (document.hidden ||
+          (typeof document.hasFocus === 'function' && !document.hasFocus())) {
+          self.pauseForBackground();
+        }
+      }, 1000);
+    }
   },
 
   resume() {
     if (this.muted || this.backgroundPaused) return;
+    if (typeof document.hasFocus === 'function' && !document.hasFocus()) return;
     if (this.ctx && this.ctx.state === 'suspended') {
       const result = this.ctx.resume();
       if (result && result.catch) result.catch(function () {});
@@ -108,6 +135,30 @@ MB.Audio = {
     this.backgroundPaused = true;
     this.stopMusic();
     this.stopAll();
+    if (this.musicAudio) {
+      try {
+        this.musicAudio.muted = true;
+        this.musicAudio.volume = 0;
+        this.musicAudio.pause();
+      } catch (e) { /* пусто */ }
+    }
+    if (this.ctx && this.ctx.state === 'running') {
+      const result = this.ctx.suspend();
+      if (result && result.catch) result.catch(function () {});
+    }
+  },
+
+  hardStop() {
+    this.backgroundPaused = true;
+    this.stopMusic();
+    this.stopAll();
+    if (this.musicAudio) {
+      try {
+        this.musicAudio.muted = true;
+        this.musicAudio.volume = 0;
+        this.musicAudio.pause();
+      } catch (e) { /* пусто */ }
+    }
     if (this.ctx && this.ctx.state === 'running') {
       const result = this.ctx.suspend();
       if (result && result.catch) result.catch(function () {});
@@ -118,6 +169,17 @@ MB.Audio = {
     this.stopMusic();
     this.stopAll();
     this.backgroundPaused = true;
+    if (this.watchdogTimer) {
+      clearInterval(this.watchdogTimer);
+      this.watchdogTimer = null;
+    }
+    if (this.musicAudio) {
+      try {
+        this.musicAudio.muted = true;
+        this.musicAudio.volume = 0;
+        this.musicAudio.pause();
+      } catch (e) { /* пусто */ }
+    }
     if (this.ctx) {
       try { this.ctx.close(); } catch (e) { /* уже закрыт */ }
       this.ctx = null;
@@ -151,9 +213,16 @@ MB.Audio = {
     const previousMusic = this.musicMode;
     this.muted = !!value;
     if (this.master) this.master.gain.value = this.muted ? 0 : 0.6;
+    if (this.musicAudio) {
+      this.musicAudio.muted = this.muted || !this.musicEnabled;
+      this.musicAudio.volume = (this.muted || !this.musicEnabled) ? 0 : this.musicVolume;
+    }
     if (this.muted) {
       this.stopAll();
       this.stopMusic();
+      if (this.musicAudio) {
+        try { this.musicAudio.pause(); } catch (e) { /* пусто */ }
+      }
       if (this.ctx && this.ctx.state === 'running') {
         const result = this.ctx.suspend();
         if (result && result.catch) result.catch(function () {});
@@ -308,14 +377,21 @@ MB.Audio = {
     this.init();
     if (this.muted || this.backgroundPaused || document.hidden) return;
     if (!this.musicEnabled) return;
+    if (typeof document.hasFocus === 'function' && !document.hasFocus()) return;
     const wanted = mode || 'hub';
     if (this.musicMode === wanted && this.musicTimer) return;
     if (this.musicMode === wanted && this.musicAudio && !this.musicAudio.paused) return;
     this.stopMusic();
     this.musicMode = wanted;
     this.musicStep = 0;
+    const cfgMusic = MB.Config.music || {};
+    const track = (wanted === 'fight' && cfgMusic.fightTrack)
+      ? cfgMusic.fightTrack
+      : ((wanted === 'menu' && cfgMusic.menuTrack) ? cfgMusic.menuTrack : cfgMusic.track);
+    this.ensureTrack(track);
     if (this.musicAudio && !this.musicAudioBroken) {
       try {
+        this.musicAudio.muted = false;
         this.musicAudio.volume = this.musicVolume;
         this.musicAudio.loop = true;
         const result = this.musicAudio.play();
@@ -343,7 +419,8 @@ MB.Audio = {
   },
 
   startProceduralMusic(mode) {
-    if (!this.ctx || this.backgroundPaused || document.hidden) {
+    if (!this.ctx || this.backgroundPaused || document.hidden || !this.musicEnabled ||
+      (typeof document.hasFocus === 'function' && !document.hasFocus())) {
       this.musicMode = null;
       return;
     }
@@ -384,7 +461,11 @@ MB.Audio = {
   setMusicEnabled(value) {
     this.musicEnabled = !!value;
     if (this.musicAudio) {
-      this.musicAudio.volume = this.musicVolume;
+      this.musicAudio.muted = !this.musicEnabled;
+      this.musicAudio.volume = this.musicEnabled ? this.musicVolume : 0;
+      if (!this.musicEnabled) {
+        try { this.musicAudio.pause(); } catch (e) { /* пусто */ }
+      }
     }
     if (!this.musicEnabled) {
       this.stopMusic();

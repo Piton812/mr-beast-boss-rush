@@ -151,7 +151,147 @@ MB.Models = {
     };
   },
 
-  // ---------- Руки от первого лица: меч и лук ----------
+  // ---------- Золотистый ретривер из приюта ----------
+  createDog(scene) {
+    const root = new BABYLON.TransformNode('dog', scene);
+    const parts = { legs: [] };
+    const fur = '#d9a441';
+    const dark = '#8a5a1f';
+    const cream = '#f2d79a';
+
+    parts.body = this.box(scene, 'dogBody', 1.5, 0.62, 0.62, fur, root, 0, 0.82, 0);
+    parts.head = this.box(scene, 'dogHead', 0.64, 0.58, 0.6, fur, root, 0, 1.12, 0.82);
+    this.box(scene, 'dogSnout', 0.34, 0.26, 0.36, cream, parts.head, 0, -0.1, 0.42);
+    this.box(scene, 'dogNose', 0.15, 0.12, 0.08, '#2b1d12', parts.head, 0, -0.02, 0.62);
+    this.box(scene, 'dogEyeL', 0.1, 0.1, 0.06, '#1b120a', parts.head, -0.18, 0.08, 0.32);
+    this.box(scene, 'dogEyeR', 0.1, 0.1, 0.06, '#1b120a', parts.head, 0.18, 0.08, 0.32);
+    this.box(scene, 'dogEarL', 0.16, 0.3, 0.1, dark, parts.head, -0.34, 0.32, 0, { rot: [0, 0, 0.25] });
+    this.box(scene, 'dogEarR', 0.16, 0.3, 0.1, dark, parts.head, 0.34, 0.32, 0, { rot: [0, 0, -0.25] });
+    parts.tail = this.box(scene, 'dogTail', 0.1, 0.1, 0.62, fur, root, 0, 1.02, -0.72,
+      { rot: [0.35, 0, 0] });
+
+    const spots = [
+      [-0.46, 0.2], [0.46, 0.2], [-0.46, -0.2], [0.46, -0.2]
+    ];
+    spots.forEach(function (spot, index) {
+      const leg = MB.Models.box(scene, 'dogLeg' + index, 0.18, 0.62, 0.18, fur,
+        root, spot[0], 0.32, spot[1]);
+      leg.setPivotPoint(new BABYLON.Vector3(0, 0.3, 0));
+      parts.legs.push(leg);
+    });
+
+    root.setEnabled(false);
+    return {
+      root: root,
+      parts: parts,
+      update(dt, moving, t) {
+        const swing = Math.sin(t * 12) * 0.55 * (moving ? 1 : 0);
+        parts.legs[0].rotation.x = swing;
+        parts.legs[1].rotation.x = -swing;
+        parts.legs[2].rotation.x = -swing;
+        parts.legs[3].rotation.x = swing;
+        parts.tail.rotation.y = Math.sin(t * 8) * 0.45;
+        parts.head.position.y = 1.12 + Math.abs(Math.sin(t * 6)) * 0.04;
+      }
+    };
+  },
+
+  // ---------- Камео-персонажи пасхалок ----------
+  createGuide(scene) {
+    const root = new BABYLON.TransformNode('cameoGuide', scene);
+    const parts = {};
+    const skin = '#c68b59';
+    const shirt = '#3f8f4a';
+    const pants = '#5a3b1e';
+    parts.body = this.box(scene, 'guideBody', 1.1, 1.3, 0.6, shirt, root, 0, 1.55, 0);
+    parts.head = this.box(scene, 'guideHead', 0.8, 0.8, 0.8, skin, root, 0, 2.55, 0);
+    this.box(scene, 'guideBeard', 0.62, 0.46, 0.2, '#e8e2d0', parts.head, 0, -0.34, 0.42);
+    this.box(scene, 'guideEyeL', 0.1, 0.1, 0.05, '#1b120a', parts.head, -0.18, 0.08, 0.42);
+    this.box(scene, 'guideEyeR', 0.1, 0.1, 0.05, '#1b120a', parts.head, 0.18, 0.08, 0.42);
+    this.box(scene, 'guideHatBrim', 1.15, 0.14, 1.15, '#4a3324', parts.head, 0, 0.46, 0);
+    this.cone(scene, 'guideHat', 0.72, 0.65, '#4a3324', parts.head, 0, 0.82, 0);
+    const armL = this.box(scene, 'guideArmL', 0.26, 1.0, 0.26, skin, root, -0.68, 1.55, 0);
+    const armR = this.box(scene, 'guideArmR', 0.26, 1.0, 0.26, skin, root, 0.68, 1.55, 0);
+    parts.arms = [armL, armR];
+    this.box(scene, 'guideLegL', 0.34, 1.0, 0.34, pants, root, -0.25, 0.5, 0);
+    this.box(scene, 'guideLegR', 0.34, 1.0, 0.34, pants, root, 0.25, 0.5, 0);
+    this.box(scene, 'guideStaff', 0.1, 2.6, 0.1, '#6b4326', root, 0.86, 1.3, 0.1);
+    this.box(scene, 'guideTorch', 0.22, 0.3, 0.22, '#ffd400', root, 0.86, 2.65, 0.1,
+      { glow: '#ff8a3c' });
+    return { root: root, parts: parts };
+  },
+
+  createKnightSeated(scene) {
+    const root = new BABYLON.TransformNode('cameoKnight', scene);
+    const parts = {};
+    const cloak = '#1a1a22';
+    const mask = '#e8e8e8';
+    parts.body = this.box(scene, 'knightBody', 0.9, 1.0, 0.55, cloak, root, 0, 1.3, 0);
+    this.box(scene, 'knightCloak', 1.15, 1.5, 0.3, '#101016', root, 0, 1.0, -0.3);
+    parts.head = this.box(scene, 'knightHead', 0.78, 0.72, 0.7, mask, root, 0, 2.05, 0);
+    this.box(scene, 'knightEyeL', 0.12, 0.16, 0.05, '#0a0a0a', parts.head, -0.17, 0.05, 0.36);
+    this.box(scene, 'knightEyeR', 0.12, 0.16, 0.05, '#0a0a0a', parts.head, 0.17, 0.05, 0.36);
+    this.cone(scene, 'knightHornL', 0.18, 0.85, mask, parts.head, -0.3, 0.62, 0,
+      { rot: [0, 0, -0.45] });
+    this.cone(scene, 'knightHornR', 0.18, 0.85, mask, parts.head, 0.3, 0.62, 0,
+      { rot: [0, 0, 0.45] });
+    this.box(scene, 'knightLegL', 0.3, 0.55, 0.3, cloak, root, -0.22, 0.7, 0.3,
+      { rot: [1.2, 0, 0] });
+    this.box(scene, 'knightLegR', 0.3, 0.55, 0.3, cloak, root, 0.22, 0.7, 0.3,
+      { rot: [1.2, 0, 0] });
+    this.box(scene, 'knightNail', 0.08, 2.0, 0.08, '#d8e8ff', root, 0.62, 1.3, 0.15,
+      { rot: [0, 0, 0.12], glow: '#8ef0ff' });
+    this.box(scene, 'knightNailGuard', 0.4, 0.08, 0.1, '#9aa3ad', root, 0.62, 2.1, 0.15);
+    return { root: root, parts: parts };
+  },
+  createQuirrel(scene) {
+    const root = new BABYLON.TransformNode('cameoQuirrel', scene);
+    const parts = {};
+    const cloak = '#4b6f8a';
+    const mask = '#cfd8c8';
+    parts.body = this.box(scene, 'quirrelBody', 1.0, 1.2, 0.55, cloak, root, 0, 1.4, 0);
+    this.box(scene, 'quirrelCloak', 1.2, 1.8, 0.3, '#39536a', root, 0, 1.0, -0.3);
+    parts.head = this.box(scene, 'quirrelHead', 0.8, 0.75, 0.72, mask, root, 0, 2.35, 0);
+    this.box(scene, 'quirrelEyeL', 0.12, 0.16, 0.05, '#101010', parts.head, -0.17, 0.02, 0.37);
+    this.box(scene, 'quirrelEyeR', 0.12, 0.16, 0.05, '#101010', parts.head, 0.17, 0.02, 0.37);
+    this.cone(scene, 'quirrelHornL', 0.16, 0.55, mask, parts.head, -0.28, 0.48, 0,
+      { rot: [0, 0, -0.5] });
+    this.cone(scene, 'quirrelHornR', 0.16, 0.55, mask, parts.head, 0.28, 0.48, 0,
+      { rot: [0, 0, 0.5] });
+    this.box(scene, 'quirrelArmL', 0.22, 0.9, 0.22, cloak, root, -0.6, 1.4, 0);
+    this.box(scene, 'quirrelArmR', 0.22, 0.9, 0.22, cloak, root, 0.6, 1.4, 0);
+    this.box(scene, 'quirrelLegL', 0.28, 0.95, 0.28, '#263a4a', root, -0.24, 0.48, 0);
+    this.box(scene, 'quirrelLegR', 0.28, 0.95, 0.28, '#263a4a', root, 0.24, 0.48, 0);
+    this.box(scene, 'quirrelNail', 0.07, 1.7, 0.07, '#d8e8ff', root, 0.68, 1.3, 0.12,
+      { glow: '#8ef0ff' });
+    return { root: root, parts: parts };
+  },
+
+  createBeheaded(scene) {
+    const root = new BABYLON.TransformNode('cameoBeheaded', scene);
+    const parts = {};
+    const cloak = '#2a2a34';
+    parts.body = this.box(scene, 'beheadedBody', 1.0, 1.35, 0.6, cloak, root, 0, 1.35, 0);
+    this.box(scene, 'beheadedCloak', 1.3, 1.8, 0.32, '#1a1a22', root, 0, 1.0, -0.32);
+    this.box(scene, 'beheadedNeck', 0.3, 0.22, 0.3, '#5a3b2a', root, 0, 2.05, 0);
+    parts.flame = this.sphere(scene, 'beheadedFlame', 0.72, '#ff8a3c', root,
+      0, 2.4, 0, { glow: '#ff7a3c', segments: 8 });
+    this.sphere(scene, 'beheadedFlameCore', 0.36, '#ffd400', root, 0, 2.4, 0,
+      { glow: '#ffd400', segments: 8 });
+    this.box(scene, 'beheadedEyeL', 0.1, 0.08, 0.05, '#ffd400', root, -0.15, 2.45, 0.28,
+      { glow: '#ffd400' });
+    this.box(scene, 'beheadedEyeR', 0.1, 0.08, 0.05, '#ffd400', root, 0.15, 2.45, 0.28,
+      { glow: '#ffd400' });
+    this.box(scene, 'beheadedArmL', 0.24, 1.0, 0.24, cloak, root, -0.62, 1.35, 0);
+    this.box(scene, 'beheadedArmR', 0.24, 1.0, 0.24, cloak, root, 0.62, 1.35, 0);
+    this.box(scene, 'beheadedLegL', 0.3, 1.0, 0.3, '#15151c', root, -0.24, 0.5, 0);
+    this.box(scene, 'beheadedLegR', 0.3, 1.0, 0.3, '#15151c', root, 0.24, 0.5, 0);
+    this.box(scene, 'beheadedSword', 0.08, 2.1, 0.08, '#c8d2e0', root, 0.7, 1.4, 0.1,
+      { rot: [0, 0, 0.12] });
+    this.box(scene, 'beheadedSwordGuard', 0.45, 0.08, 0.12, '#8a5f10', root, 0.7, 2.3, 0.1);
+    return { root: root, parts: parts };
+  },
+
   createHands(scene, camera) {
     const root = new BABYLON.TransformNode('hands', scene);
     root.parent = camera;
@@ -1391,91 +1531,80 @@ MB.Models.bossMakers.leviathan = function (scene) {
 };
 
 MB.Models.bossMakers.contract_keeper = function (scene) {
-  const root = new BABYLON.TransformNode('b_void', scene);
+  const root = new BABYLON.TransformNode('b_keeper', scene);
   const p = { arms: [], legs: [], shards: [], eyes: [] };
-  const obsidian = '#1c1426';
-  const bedrock = '#3a3340';
-  const purple = '#b06cff';
-  const glow = '#8ef0ff';
+  const suit = '#c9a227';
+  const dark = '#2a1e08';
+  const gold = '#ffd400';
+  const ink = '#14100a';
 
-  p.body = this.box(scene, 'vdBody', 3.4, 4.2, 2.4, obsidian, root, 0, 4.8, 0);
-  this.box(scene, 'vdCore', 1.6, 1.6, 1.6, purple, p.body, 0, 0.2, 1.2, { glow: purple });
-  this.box(scene, 'vdRib1', 3.5, 0.3, 2.5, bedrock, p.body, 0, 1.4, 0);
-  this.box(scene, 'vdRib2', 3.2, 0.3, 2.3, bedrock, p.body, 0, -1.2, 0);
-  p.head = this.box(scene, 'vdHead', 2.2, 2.0, 2.0, obsidian, root, 0, 7.6, 0);
+  p.body = this.box(scene, 'ckBody', 3.2, 4.0, 2.2, suit, root, 0, 4.6, 0);
+  this.box(scene, 'ckShirt', 1.8, 2.2, 0.3, '#f2e6c8', p.body, 0, 0.4, 1.15);
+  this.box(scene, 'ckTie', 0.35, 1.6, 0.12, ink, p.body, 0, 0.3, 1.32);
+  p.core = this.box(scene, 'ckSafe', 1.5, 1.5, 0.5, gold, p.body, 0, 0.2, 1.25,
+    { glow: '#8a5f10' });
+  this.box(scene, 'ckSafeRing', 1.15, 1.15, 0.2, ink, p.core, 0, 0, 0.28);
+  this.box(scene, 'ckHandle', 0.18, 0.18, 0.2, gold, p.core, 0.45, 0, 0.4);
 
-  // Множество светящихся глаз.
-  for (let i = 0; i < 6; i += 1) {
-    const ex = ((i % 3) - 1) * 0.6;
-    const ey = i < 3 ? 0.35 : -0.25;
-    p.eyes.push(this.box(scene, 'vdEye' + i, 0.26, 0.26, 0.1, '#000000',
-      p.head, ex, ey, 1.02, { glow: i % 2 ? purple : glow }));
-  }
+  p.head = this.box(scene, 'ckHead', 1.8, 1.6, 1.6, suit, root, 0, 7.2, 0);
+  this.box(scene, 'ckHair', 1.85, 0.4, 1.7, dark, p.head, 0, 0.75, 0);
+  p.eyes.push(this.box(scene, 'ckEyeL', 0.34, 0.34, 0.1, gold,
+    p.head, -0.38, 0.1, 0.82, { glow: gold }));
+  p.eyes.push(this.box(scene, 'ckEyeR', 0.34, 0.34, 0.1, gold,
+    p.head, 0.38, 0.1, 0.82, { glow: gold }));
+  this.box(scene, 'ckMouth', 0.5, 0.08, 0.05, ink, p.head, 0, -0.35, 0.82);
 
-  // Корона из осколков.
   for (let i = -2; i <= 2; i += 1) {
-    this.cone(scene, 'vdCrown' + i, 0.3, 1.3 + Math.abs(i) * 0.2, purple, p.head,
-      i * 0.5, 1.4, -0.2, { glow: purple, rot: [0, 0, i * 0.12] });
+    this.cone(scene, 'ckCrown' + i, 0.26, 0.9 + Math.abs(i) * 0.15, gold, p.head,
+      i * 0.38, 1.05, -0.1, { glow: gold, rot: [0, 0, i * 0.12] });
   }
 
-  // Четыре руки с когтями.
-  const armDefs = [
-    { side: -1, y: 6.0, rot: 0.15 },
-    { side: 1, y: 6.0, rot: -0.15 },
-    { side: -1, y: 4.3, rot: 0.55 },
-    { side: 1, y: 4.3, rot: -0.55 }
-  ];
-  for (let i = 0; i < armDefs.length; i += 1) {
-    const d = armDefs[i];
-    const arm = this.box(scene, 'vdArm' + i, 0.8, 3.4, 0.8,
-      i > 1 ? bedrock : obsidian, root,
-      d.side * (1.9 + (i > 1 ? 0.5 : 0)), d.y, 0, { rot: [0, 0, d.rot] });
-    this.box(scene, 'vdClaw' + i, 1.1, 0.6, 1.1, purple, arm, 0, -1.8, 0, { glow: purple });
-    p.arms.push(arm);
-  }
+  const armL = this.box(scene, 'ckArmL', 0.7, 3.0, 0.7, suit, root, -1.95, 5.2, 0);
+  armL.setPivotPoint(new BABYLON.Vector3(0, 1.4, 0));
+  const armR = this.box(scene, 'ckArmR', 0.7, 3.0, 0.7, suit, root, 1.95, 5.2, 0);
+  armR.setPivotPoint(new BABYLON.Vector3(0, 1.4, 0));
+  this.box(scene, 'ckHandL', 0.55, 0.55, 0.55, gold, armL, 0, -1.55, 0.1,
+    { glow: '#8a5f10' });
+  this.box(scene, 'ckHandR', 0.55, 0.55, 0.55, gold, armR, 0, -1.55, 0.1,
+    { glow: '#8a5f10' });
+  p.arms.push(armL, armR);
 
-  // Левитирующие фрагменты тела.
+  p.legs.push(this.box(scene, 'ckLegL', 0.8, 2.4, 0.8, dark, root, -0.7, 1.3, 0));
+  p.legs.push(this.box(scene, 'ckLegR', 0.8, 2.4, 0.8, dark, root, 0.7, 1.3, 0));
+
+  // Парящие золотые монеты вокруг хранителя.
   for (let i = 0; i < 8; i += 1) {
-    const a = (i / 8) * Math.PI * 2;
-    const baseY = 5.2 + Math.sin(i * 1.7) * 1.1;
-    const shard = this.box(scene, 'vdShard' + i, 0.7, 0.7, 0.7,
-      i % 2 ? purple : bedrock, root,
-      Math.sin(a) * 3.4, baseY, Math.cos(a) * 2.6,
-      { glow: i % 2 ? purple : null });
-    p.shards.push({ mesh: shard, angle: a, y: baseY });
-  }
-
-  // Нижние отростки вместо ног.
-  for (let i = -1; i <= 1; i += 1) {
-    p.legs.push(this.box(scene, 'vdLeg' + i, 0.6, 2.4, 0.6, obsidian, root, i * 0.9, 1.6, 0.2));
+    const angle = (i / 8) * Math.PI * 2;
+    const coin = this.box(scene, 'ckCoin' + i, 0.55, 0.55, 0.08, gold, root,
+      Math.sin(angle) * 3.2, 4.8 + Math.sin(i * 1.7) * 1.2, Math.cos(angle) * 2.6,
+      { glow: gold });
+    p.shards.push({ mesh: coin, angle: angle, y: coin.position.y });
   }
 
   return {
-    root: root, parts: p, height: 9.2,
+    root: root,
+    parts: p,
+    height: 8.6,
     update(dt, s) {
-      p.head.rotation.y = Math.sin(s.t * 0.7) * 0.12;
-      p.head.rotation.x = Math.sin(s.t * 0.5) * 0.06;
-      p.body.rotation.z = Math.sin(s.t * 0.9) * 0.02;
-      for (let i = 0; i < p.arms.length; i += 1) {
-        p.arms[i].rotation.x = Math.sin(s.t * 1.3 + i * 1.1) * 0.18;
-      }
-      for (let i = 0; i < p.shards.length; i += 1) {
-        const sh = p.shards[i];
-        sh.mesh.position.y = sh.y + Math.sin(s.t * 1.5 + sh.angle) * 0.35;
-        sh.mesh.rotation.y += dt * 0.8;
-      }
-      for (let i = 0; i < p.eyes.length; i += 1) {
-        p.eyes[i].scaling.setAll(0.9 + Math.sin(s.t * 3 + i) * 0.12);
-      }
-      if (s.anim === 'slam' && s.animDur > 0) {
-        const k = Math.min(1, 1 - s.animT / s.animDur);
+      p.head.rotation.y = Math.sin(s.t * 0.6) * 0.14;
+      p.head.rotation.x = Math.sin(s.t * 0.45) * 0.05;
+      p.core.rotation.z = Math.sin(s.t * 1.2) * 0.08;
+      p.shards.forEach(function (coin, index) {
+        coin.angle += dt * 0.5;
+        coin.mesh.position.x = Math.sin(coin.angle) * 3.2;
+        coin.mesh.position.z = Math.cos(coin.angle) * 2.6;
+        coin.mesh.position.y = coin.y + Math.sin(s.t * 1.4 + index) * 0.25;
+        coin.mesh.rotation.y += dt * 2.2;
+      });
+      if (s && s.animDur > 0) {
+        const k = Math.max(0, Math.min(1, 1 - s.animT / s.animDur));
         const swing = Math.sin(k * Math.PI);
-        for (let i = 0; i < p.arms.length; i += 1) p.arms[i].rotation.x = -swing * 0.9;
+        p.arms[0].rotation.x = -swing * 0.9;
+        p.arms[1].rotation.x = swing * 0.9;
       }
     }
   };
 };
-
 
 MB.Models.bossMakers.ice_knight = function (scene) {
   const root = new BABYLON.TransformNode('b_frozen_giant', scene);

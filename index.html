@@ -25,13 +25,26 @@
     <!-- ===================== HUD ===================== -->
     <div id="hud" class="screen hud">
       <div class="hud-top">
-        <div class="hud-money-box">
-          <span class="hud-label">НА КОНУ</span>
-          <b id="hud-money">$0</b>
+        <div class="hud-left">
+          <div class="hud-money-box">
+            <span class="hud-label">НА КОНУ</span>
+            <b id="hud-money">$0</b>
+          </div>
+          <div id="quest-tracker" class="quest-tracker is-hidden"></div>
         </div>
         <div class="hud-timer-box"><span id="hud-timer">0:00</span></div>
         <div class="hud-attempts-box"><span id="hud-attempts">ПОПЫТКА: 1</span></div>
       </div>
+
+      <div id="hud-title" class="hud-title is-hidden"></div>
+      <div id="stream-chat" class="stream-chat is-hidden">
+        <div class="stream-head">
+          <span>💬 ЧАТ СТРИМА</span>
+          <b id="stream-buff" class="is-hidden"></b>
+        </div>
+        <div id="stream-log" class="stream-log"></div>
+      </div>
+      <div id="combo-hud" class="combo-hud is-hidden"></div>
 
       <div id="allies-hud" class="allies-hud"></div>
 
@@ -48,6 +61,8 @@
       </div>
 
       <div class="hud-bottom">
+        <div id="artifact-slots" class="artifact-slots is-hidden"></div>
+        <div id="pet-hud" class="pet-hud is-hidden"></div>
         <div id="hearts" class="hearts" aria-label="Здоровье"></div>
         <div id="oxygen" class="oxygen is-hidden" aria-label="Кислород">
           <span class="oxygen-label">КИСЛОРОД</span>
@@ -72,6 +87,7 @@
           <span id="dash-state">РЫВОК: ГОТОВ</span>
           <span id="bow-state">ЛУК: ГОТОВ</span>
           <span id="class-chip" class="class-chip is-hidden"></span>
+          <span id="gamepad-state" class="is-hidden">🎮</span>
         </div>
         <div id="hud-hint">
           WASD — движение · 1/2 — меч/лук · ЛКМ — атака · ПКМ/Shift — рывок · Space — прыжок ·
@@ -114,6 +130,43 @@
           <div class="record record-wallet"><span>КОШЕЛЁК</span><b id="menu-wallet">$0</b></div>
         </div>
 
+        <div class="daily-head">
+          <span>ЕЖЕДНЕВНЫЕ НАГРАДЫ</span>
+          <small id="daily-status">СЕРИЯ: 0 · ДОСТУПЕН ДЕНЬ 1</small>
+        </div>
+        <button type="button" id="btn-daily-open" class="btn btn-ghost daily-open">ПОСМОТРЕТЬ ЕЖЕДНЕВНЫЕ НАГРАДЫ</button>
+
+        <div class="quests-head">
+          <span>КВЕСТЫ ДНЯ</span>
+          <small>Три задания, сброс в полночь. Награды приходят в кошелёк сразу.</small>
+        </div>
+        <div id="menu-quests" class="menu-quests"></div>
+
+        <div class="secrets-head">
+          <span>ПАСХАЛКИ</span>
+          <small id="secrets-status">НАЙДЕНО 0 / 3</small>
+        </div>
+        <div id="menu-secrets" class="secrets-grid"></div>
+
+        <div class="cameos-head">
+          <span>ПЕРСОНАЖИ</span>
+          <small id="cameos-status">НАЙДЕНО 0 / 4</small>
+        </div>
+        <div id="menu-cameos" class="cameos-grid"></div>
+
+        <div class="properties-head">
+          <span>ИМУЩЕСТВО БИСТА</span>
+          <small>Покупается один раз и работает навсегда.</small>
+        </div>
+        <div id="menu-properties" class="property-grid"></div>
+
+        <div class="artifacts-head">
+          <span>АРТЕФАКТЫ</span>
+          <small id="artifacts-status">СОБРАНО 0 / 48 · СЛОТОВ 4</small>
+        </div>
+        <div id="artifact-loadout" class="artifact-loadout"></div>
+        <div id="menu-artifacts" class="artifact-grid"></div>
+
         <div class="cases-head">
           <span>КЕЙСЫ ЗА ЗАБРАННЫЕ ДЕНЬГИ</span>
           <small>Предметы сохраняются навсегда и применяются в следующих забегах.</small>
@@ -129,6 +182,19 @@
           <small>Открываются навсегда по прогрессу и дают пассивные бонусы.</small>
         </div>
         <div id="menu-classes" class="class-grid"></div>
+
+        <div class="titles-head">
+          <span>ТИТУЛЫ</span>
+          <small id="titles-status">ОТКРЫТО 0 / 18</small>
+        </div>
+        <div id="menu-titles" class="title-grid-wrap"></div>
+
+        <div class="pets-head">
+          <span>ПИТОМЦЫ</span>
+          <small id="pets-status">СОБРАНО 0 / 4 · ДРОП 3% ИЗ КЕЙСОВ</small>
+        </div>
+        <div id="menu-pets" class="pet-grid"></div>
+
         <button type="button" id="btn-inventory" class="btn btn-ghost btn-inventory">
           ИНВЕНТАРЬ
         </button>
@@ -157,7 +223,19 @@
               <input type="range" id="opt-sens" min="0.3" max="2.5" step="0.1" value="1">
             </label>
             <label class="opt opt-check"><input type="checkbox" id="opt-invert"> Инверсия по вертикали</label>
+            <label class="opt opt-check"><input type="checkbox" id="opt-mouselock" checked> Захват мыши (обзор мышью)</label>
             <label class="opt opt-check"><input type="checkbox" id="opt-music" checked> Музыка</label>
+            <p class="music-credit">
+              Трек: <b>cYsmix — Peer Gynt</b> ·
+              <a href="https://www.newgrounds.com/audio/listen/724710" target="_blank" rel="noopener">Newgrounds</a>
+              (<span>CC BY-SA</span>)
+            </p>
+            <label class="opt opt-check"><input type="checkbox" id="opt-gamepad" checked> Геймпад</label>
+            <label class="opt">
+              <span>Стик геймпада: <b id="pad-sens-value">1.0</b></span>
+              <input type="range" id="opt-pad-sens" min="0.3" max="2.5" step="0.1" value="1">
+            </label>
+            <p id="gamepad-note" class="note">🎮 Геймпад не подключён — нажми любую кнопку на нём</p>
             <label class="opt">
               <span>Качество графики</span>
               <select id="opt-quality">
@@ -288,6 +366,23 @@
       </div>
     </section>
 
+    <!-- ===================== СТРИМ ===================== -->
+    <section id="screen-stream" class="screen modal">
+      <div class="card small-card">
+        <p class="eyebrow">ТРАНСЛЯЦИЯ</p>
+        <h2>ВКЛЮЧИТЬ СТРИМ?</h2>
+        <p class="note">
+          Зрители пишут в чат, реагируют на бой и иногда присылают донаты:
+          +урон, лечение и бесплатные кейсы. Чат не перехватывает управление.
+        </p>
+        <p class="note">В мультиплеере стрим отключается автоматически.</p>
+        <div class="actions">
+          <button type="button" id="btn-stream-yes" class="btn btn-primary">ДА, ВКЛЮЧИТЬ СТРИМ</button>
+          <button type="button" id="btn-stream-no" class="btn btn-ghost">ИГРАТЬ БЕЗ ЧАТА</button>
+        </div>
+      </div>
+    </section>
+
     <!-- ===================== КЕЙС ===================== -->
     <section id="screen-case" class="screen modal">
       <div class="card case-modal">
@@ -307,9 +402,53 @@
             <small id="case-result-money" class="case-result-money"></small>
           </div>
         </div>
+        <div id="case-roulette" class="case-roulette is-hidden">
+          <div id="case-roulette-track" class="case-roulette-track"></div>
+          <div class="case-roulette-center" aria-hidden="true"></div>
+        </div>
         <div class="actions">
+          <button type="button" id="btn-case-skip" class="btn btn-ghost is-hidden">ПРОПУСТИТЬ</button>
           <button type="button" id="btn-case-open" class="btn btn-primary">ОТКРЫТЬ</button>
           <button type="button" id="btn-case-close" class="btn btn-ghost">ЗАКРЫТЬ</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== ЕЖЕДНЕВНЫЕ НАГРАДЫ ===================== -->
+    <section id="screen-daily" class="screen modal">
+      <div class="card daily-modal">
+        <p class="eyebrow">7 ДНЕЙ ВХОДА</p>
+        <h2>ЕЖЕДНЕВНЫЕ НАГРАДЫ</h2>
+        <p id="daily-modal-status" class="note"></p>
+        <div id="daily-grid" class="daily-grid"></div>
+        <div class="actions">
+          <button type="button" id="btn-daily-claim" class="btn btn-primary">ЗАБРАТЬ</button>
+          <button type="button" id="btn-daily-close" class="btn btn-ghost">ЗАКРЫТЬ</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== ЭЛИТНЫЕ КЕЙСЫ ===================== -->
+    <section id="screen-elite" class="screen modal">
+      <div class="card elite-modal">
+        <p class="eyebrow">ОСОБНЯК БИСТА</p>
+        <h2>ЭЛИТНЫЕ КЕЙСЫ</h2>
+        <p class="note">9 кейсов с активными артефактами. 4 слота: оружие Z, призыв X, перевоплощение C, армия 4.</p>
+        <div id="elite-cases" class="case-grid"></div>
+        <div class="actions">
+          <button type="button" id="btn-elite-close" class="btn btn-ghost">ЗАКРЫТЬ</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== ДИАЛОГ ПЕРСОНАЖА ===================== -->
+    <section id="screen-cameo" class="screen modal">
+      <div class="card cameo-modal">
+        <p id="cameo-game" class="eyebrow">ПАСХАЛКА</p>
+        <h2 id="cameo-name">ПЕРСОНАЖ</h2>
+        <p id="cameo-quote" class="cameo-quote"></p>
+        <div class="actions">
+          <button type="button" id="btn-cameo-close" class="btn btn-ghost">ЗАКРЫТЬ</button>
         </div>
       </div>
     </section>
@@ -426,6 +565,22 @@
   <div id="fx" class="fx"></div>
   <div id="snow-overlay" class="snow-overlay" aria-hidden="true"></div>
   <div id="toasts" class="toasts"></div>
+
+  <div id="qte-overlay" class="qte-overlay is-hidden" aria-hidden="true">
+    <div class="qte-card">
+      <p class="qte-eyebrow">ФИНАЛЬНЫЙ УДАР</p>
+      <h2 id="qte-type">УДАР МОЛНИИ</h2>
+      <p id="qte-hint" class="qte-hint"></p>
+      <div id="qte-track" class="qte-track">
+        <div id="qte-zone" class="qte-zone"></div>
+        <div id="qte-marker" class="qte-marker"></div>
+      </div>
+      <div id="qte-seq" class="qte-seq is-hidden"></div>
+      <div class="qte-timer"><i id="qte-timer-fill"></i></div>
+      <button type="button" id="qte-action" class="btn btn-primary qte-action">СЕЙЧАС!</button>
+    </div>
+  </div>
+
   <pre id="debug" class="debug" hidden></pre>
 
   <script>
@@ -468,19 +623,23 @@
             <input type="text" id="mp-name" maxlength="16" autocomplete="off" value="Игрок">
           </label>
           <button type="button" id="btn-mp-connect" class="btn btn-primary">ПОДКЛЮЧИТЬСЯ</button>
+          <button type="button" id="btn-mp-find" class="btn btn-ghost">НАЙТИ СЕРВЕР</button>
         </div>
 
         <div class="mp-help">
           <b>НЕТ СЕРВЕРА? С GITHUB PAGES МУЛЬТИПЛЕЕР НЕ ЗАПУСТИТСЯ.</b>
+          <p class="note">Интернет для игры не нужен: одиночный забег работает полностью
+            офлайн, а сервер лобби — локальный (на твоём компьютере).</p>
           <ol>
             <li>Запусти <code>start_multiplayer.bat</code> (или <code>node server.js</code>) и не закрывай окно.</li>
             <li>Сервер сам откроет <code>http://127.0.0.1:8091/?mp=1</code> — экран лобби появится сразу.</li>
-            <li>Пишет «нет интернета»? Сервер не запущен или занят порт: точный адрес будет в окне сервера (8091 → 8092 → 8093).</li>
+            <li>Страница не открылась? Сервер не запущен или занят порт: точный адрес будет в окне сервера (8091 → 8092 → 8093).</li>
             <li>Телефон и друзья: <code>http://IP-компьютера:8091/?mp=1</code> (IP печатает сервер).</li>
             <li>Через интернет: туннель на порт 8091 — адрес будет <code>wss://…</code>.</li>
             <li>Нет папки с игрой? <a href="https://github.com/Piton812/mr-beast-boss-rush/archive/refs/heads/main.zip" target="_blank" rel="noopener">СКАЧАТЬ ZIP</a>, распаковать и запустить <code>start_multiplayer.bat</code>.</li>
           </ol>
           <button type="button" id="btn-mp-copy" class="btn btn-ghost mp-mini">СКОПИРОВАТЬ ССЫЛКУ</button>
+          <button type="button" id="btn-mp-invite" class="btn btn-ghost mp-mini">ССЫЛКА-ПРИГЛАШЕНИЕ</button>
         </div>
 
         <div class="mp-body">
@@ -621,8 +780,15 @@
   <script src="js/classes.js"></script>
   <script src="js/winter.js"></script>
   <script src="js/items.js"></script>
+  <script src="js/quests.js"></script>
+  <script src="js/daily.js"></script>
+  <script src="js/properties.js"></script>
+  <script src="js/secrets.js"></script>
+  <script src="js/cameos.js"></script>
+  <script src="js/artifacts.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/input.js"></script>
+  <script src="js/gamepad.js"></script>
   <script src="js/touch.js"></script>
   <script src="js/models.js"></script>
   <script src="js/effects.js"></script>
@@ -631,6 +797,11 @@
   <script src="js/allies.js"></script>
   <script src="js/bossai_core.js"></script>
   <script src="js/bossai_behaviors.js"></script>
+  <script src="js/titles.js"></script>
+  <script src="js/pets.js"></script>
+  <script src="js/combo.js"></script>
+  <script src="js/finalblow.js"></script>
+  <script src="js/stream.js"></script>
   <script src="js/spectator.js"></script>
   <script src="js/multiplayer.js"></script>
   <script src="js/ui.js"></script>

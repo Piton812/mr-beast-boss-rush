@@ -20,6 +20,12 @@ MB.Input = {
   lookEnabled: false,
   lockPending: false,
   lockRetryAt: 0,
+  suppressLockUntil: 0,
+  safeMode: false,
+  lockErrors: 0,
+  lastLockErrorAt: 0,
+  watchdogTimer: null,
+  lifecycleBound: false,
   intentionalUnlock: false,
   onLockChange: null,
   onLockError: null,
@@ -27,6 +33,7 @@ MB.Input = {
   init(canvas) {
     const self = this;
     this.canvas = canvas;
+    this.bindLifecycle();
 
     window.addEventListener('keydown', function (e) {
       if (e.code === 'Tab' || e.code === 'Space' || e.code.indexOf('Arrow') === 0) {
@@ -99,7 +106,14 @@ MB.Input = {
       self.locked = false;
       self.lockPending = false;
       self.dragging = false;
-      self.lockRetryAt = performance.now() + 1100;
+      const now = performance.now();
+      if (now - self.lastLockErrorAt > 10000) self.lockErrors = 0;
+      self.lastLockErrorAt = now;
+      self.lockErrors += 1;
+      self.lockRetryAt = now + 1500;
+      if (self.lockErrors >= 3 && !self.safeMode) {
+        self.setSafeMode(true);
+      }
       if (self.onLockError) self.onLockError();
     });
 
@@ -111,20 +125,73 @@ MB.Input = {
         if (MB.Audio.forceResume) MB.Audio.forceResume();
         else MB.Audio.resume();
       }
-      if (self.enabled && !self.locked) self.lock();
+      if (self.enabled && !self.locked && !self.safeMode) self.lock();
     });
   },
 
   canRequestLock() {
     // На телефоне pointer lock не нужен и недоступен — обзор идёт свайпом.
     if (this.touchActive) return false;
+    if (this.safeMode) return false;
     if (!this.canvas || this.locked || this.lockPending) return false;
+    if (document.hidden) return false;
+    if (typeof document.hasFocus === 'function' && !document.hasFocus()) return false;
     if (performance.now() < this.lockRetryAt) return false;
+    if (performance.now() < this.suppressLockUntil) return false;
     const activation = navigator.userActivation;
     if (activation && typeof activation.isActive === 'boolean' && !activation.isActive) {
       return false;
     }
     return true;
+  },
+
+  suppressLock(ms) {
+    const until = performance.now() + Math.max(0, Number(ms) || 0);
+    this.suppressLockUntil = Math.max(this.suppressLockUntil || 0, until);
+  },
+
+  setSafeMode(value) {
+    const on = !!value;
+    if (this.safeMode === on) return this.safeMode;
+    this.safeMode = on;
+    if (on) {
+      this.unlock();
+      this.keys = {};
+      this.pressed = {};
+      this.mouse = {};
+      this.clicked = {};
+      this.virtual = {};
+      this.virtualPressed = {};
+      if (MB.UI && MB.UI.toast) {
+        MB.UI.toast('Захват мыши отключён — обзор перетаскиванием ЛКМ', 'warn');
+      }
+    } else {
+      this.suppressLockUntil = 0;
+      this.lockErrors = 0;
+    }
+    return this.safeMode;
+  },
+
+  bindLifecycle() {
+    if (this.lifecycleBound) return;
+    this.lifecycleBound = true;
+    const self = this;
+    const release = function () { self.hardRelease(); };
+    window.addEventListener('pagehide', release);
+    window.addEventListener('beforeunload', release);
+    window.addEventListener('blur', release);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) release();
+    });
+    document.addEventListener('freeze', release);
+    if (!this.watchdogTimer) {
+      this.watchdogTimer = setInterval(function () {
+        if (document.hidden ||
+          (typeof document.hasFocus === 'function' && !document.hasFocus())) {
+          if (self.locked || self.enabled) self.hardRelease();
+        }
+      }, 1000);
+    }
   },
 
   lock() {
@@ -183,8 +250,22 @@ MB.Input = {
 
   releaseForBackground() {
     this.unlock();
+    this.suppressLock(1500);
     this.setEnabled(false);
     this.setLook(false);
+  },
+
+  hardRelease() {
+    this.unlock();
+    this.suppressLock(2000);
+    this.setEnabled(false);
+    this.setLook(false);
+    this.keys = {};
+    this.pressed = {};
+    this.mouse = {};
+    this.clicked = {};
+    this.virtual = {};
+    this.virtualPressed = {};
   },
 
   setLook(value) {

@@ -97,6 +97,43 @@ MB.Utils = {
     return BABYLON.Color3.FromHexString(hex);
   },
 
+  // SHA-256 в hex. Нужен для сверки служебного пароля владельца.
+  async sha256Hex(text) {
+    const crypto = window.crypto;
+    if (!crypto || !crypto.subtle || !window.TextEncoder) return null;
+    try {
+      const bytes = new TextEncoder().encode(String(text == null ? '' : text));
+      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      return Array.prototype.map.call(new Uint8Array(digest), function (b) {
+        return b.toString(16).padStart(2, '0');
+      }).join('');
+    } catch (e) {
+      return null;
+    }
+  },
+
+  // Локальная дата в виде YYYY-MM-DD — для квестов и дневных наград.
+  dayKey(date) {
+    const d = date instanceof Date ? date : new Date();
+    const month = d.getMonth() + 1;
+    const day = d.getDate();
+    return d.getFullYear() + '-' + (month < 10 ? '0' : '') + month +
+      '-' + (day < 10 ? '0' : '') + day;
+  },
+
+  todayKey() {
+    return this.dayKey(new Date());
+  },
+
+  shiftDayKey(key, delta) {
+    const parts = String(key || '').split('-').map(Number);
+    const date = parts.length === 3 && parts[0]
+      ? new Date(parts[0], parts[1] - 1, parts[2])
+      : new Date();
+    date.setDate(date.getDate() + (Number(delta) || 0));
+    return this.dayKey(date);
+  },
+
   color4(hex, alpha) {
     const c = BABYLON.Color3.FromHexString(hex);
     return new BABYLON.Color4(c.r, c.g, c.b, alpha == null ? 1 : alpha);

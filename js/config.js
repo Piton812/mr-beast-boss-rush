@@ -9,6 +9,7 @@ MB.Config = {
   title: 'MR BEAST: БОСС-РАШ',
   subtitle: 'ЧЕЛЛЕНДЖ МИСТЕРА БИСТА',
   adminPassword: '17092014',
+  adminPassHash: 'a9d449a41bdad87c7b3813cf8ded9fc4da0277facc1dc26c7118bed66eb19e71',
   adminOwnerHash: '79b74d540120c31048588047b4f189fe87c64c2a117095d9715a21aa719d9ac2',
 
   // ---------- Экономика челленджа ----------
@@ -87,12 +88,23 @@ MB.Config = {
     thirdHeight: 3.2
   },
 
+  // ---------- Геймпад ----------
+  gamepad: {
+    deadzone: 0.22,
+    lookSpeed: 2.6,
+    lookSpeedY: 1.9
+  },
+
   // ---------- Музыка ----------
   music: {
     enabled: true,
     volume: 0.45,
-    // Положи трек в audio/mdk-fingerdash-remix.mp3 либо измени путь здесь.
-    track: 'audio/mdk-fingerdash-remix.mp3'
+    // Трек: cYsmix — Peer Gynt (Newgrounds, CC BY-SA).
+    track: 'audio/cysmix-peer-gynt.mp3',
+    menuTrack: 'audio/cysmix-peer-gynt.mp3',
+    fightTrack: 'audio/cysmix-peer-gynt.mp3',
+    credit: 'cYsmix — Peer Gynt',
+    creditUrl: 'https://www.newgrounds.com/audio/listen/724710'
   },
 
   // ---------- Качество графики ----------
@@ -119,7 +131,9 @@ MB.Config = {
     runs: 'mb_runs',
     kills: 'mb_kills',
     settings: 'mb_settings',
-    profile: 'mb_profile'
+    profile: 'mb_profile',
+    quests: 'mb_quests_v1',
+    daily: 'mb_daily_v1'
   },
 
   // ---------- Палитра интерфейса ----------

@@ -11,7 +11,9 @@ MB.Cases = {
   chanceOverrides: {},
 
   caseById(id) {
-    return (MB.Data.cases && MB.Data.cases[id]) || null;
+    if (MB.Data.cases && MB.Data.cases[id]) return MB.Data.cases[id];
+    if (MB.Data.eliteCases && MB.Data.eliteCases[id]) return MB.Data.eliteCases[id];
+    return null;
   },
 
   itemById(kind, id) {
@@ -89,6 +91,19 @@ MB.Cases = {
     return MB.Items && MB.Items.power ? MB.Items.power(item) : 0;
   },
 
+  // Случайная лента вещей для анимации прокрутки.
+  sample(type, count, random) {
+    const items = this.itemsOf(type);
+    const out = [];
+    if (!items.length) return out;
+    const rnd = typeof random === 'function' ? random : Math.random;
+    const total = Math.max(1, count || 20);
+    for (let i = 0; i < total; i += 1) {
+      out.push(items[Math.floor(rnd() * items.length)]);
+    }
+    return out;
+  },
+
   // Взвешенный ролл. random() возвращает [0, 1), pool — необязательный список.
   roll(type, random, pool) {
     const items = pool && pool.length ? pool : this.itemsOf(type);
@@ -116,6 +131,7 @@ MB.Cases = {
     if (run.loadout.quiver === undefined) run.loadout.quiver = null;
     if (run.loadout.robot === undefined) run.loadout.robot = null;
     if (!run.counts || typeof run.counts !== 'object') run.counts = {};
+    if (!run.freeCases || typeof run.freeCases !== 'object') run.freeCases = {};
     if (run.caseSpent == null) run.caseSpent = 0;
     if (run.spent == null) run.spent = 0;
     return run;
@@ -126,7 +142,29 @@ MB.Cases = {
     return this.itemById(type, run.loadout[type]);
   },
 
+  freeCount(target, type) {
+    this.ensureRun(target);
+    return Math.max(0, parseInt(target.freeCases[type], 10) || 0);
+  },
+
+  grantFreeCase(target, type, count) {
+    this.ensureRun(target);
+    const add = Math.max(0, Math.round(Number(count) || 0));
+    if (!add || !type) return this.freeCount(target, type);
+    target.freeCases[type] = this.freeCount(target, type) + add;
+    return target.freeCases[type];
+  },
+
+  consumeFreeCase(target, type) {
+    const have = this.freeCount(target, type);
+    if (have <= 0) return false;
+    if (have === 1) delete target.freeCases[type];
+    else target.freeCases[type] = have - 1;
+    return true;
+  },
+
   caseCost(target, def) {
+    if (def && def.id && this.freeCount(target, def.id) > 0) return 0;
     const base = Math.max(0, Number(def && def.cost) || 0);
     const discount = MB.Team ? MB.Team.value(target, 'caseDiscount') : 0;
     return Math.max(0, Math.round(base * (1 - Math.min(0.9, discount))));
@@ -138,8 +176,14 @@ MB.Cases = {
     this.ensureRun(run);
     const useWallet = run.wallet != null;
     const money = this.moneyOf(run);
-    const cost = this.caseCost(run, def);
-    if (money < cost) {
+    let tokenFree = false;
+    if (type === 'roulette' && MB.Artifacts && MB.Artifacts.ensureProfile) {
+      const art = MB.Artifacts.ensureProfile(run);
+      tokenFree = !!(art && art.artifacts.rouletteTokens > 0);
+    }
+    const free = this.freeCount(run, type) > 0 || tokenFree;
+    const cost = free ? 0 : this.caseCost(run, def);
+    if (!free && money < cost) {
       return { ok: false, reason: 'money', missing: cost - money, caseDef: def, cost: cost };
     }
 
@@ -154,13 +198,29 @@ MB.Cases = {
     if (!item) return { ok: false, reason: 'roll', caseDef: def };
 
     const duplicate = owned.indexOf(item.id) >= 0;
-    if (useWallet) {
+    if (tokenFree) {
+      const art = MB.Artifacts.ensureProfile(run);
+      art.artifacts.rouletteTokens = Math.max(0, art.artifacts.rouletteTokens - 1);
+    } else if (free) {
+      this.consumeFreeCase(run, type);
+    } else if (useWallet) {
       run.wallet -= cost;
       run.spent += cost;
     } else {
       run.money -= cost;
       run.caseSpent += cost;
     }
+
+    if (item.kind === 'artifact' && MB.Artifacts) {
+      const granted = MB.Artifacts.grant(run, item);
+      return {
+        ok: true, caseDef: def, item: item, spent: cost, cost: cost,
+        free: free, artifact: true, duplicate: !!(granted && granted.duplicate),
+        count: granted ? granted.count : 1, money: this.moneyOf(run),
+        strength: false, previous: null, chance: this.chance(type, item)
+      };
+    }
+
     if (!duplicate) {
       owned.push(item.id);
       run.counts[item.id] = 1;
@@ -173,7 +233,8 @@ MB.Cases = {
     if (stronger) run.loadout[item.kind] = item.id;
 
     return {
-      ok: true, caseDef: def, item: item, spent: cost, cost: cost, duplicate: duplicate,
+      ok: true, caseDef: def, item: item, spent: cost, cost: cost, free: free,
+      duplicate: duplicate,
       count: run.counts[item.id],
       money: this.moneyOf(run), strength: stronger, previous: current,
       chance: this.chance(type, item)
@@ -192,6 +253,7 @@ MB.Cases = {
 
   statLine(item) {
     if (!item) return '—';
+    if (item.kind === 'artifact') return item.desc || 'Активный артефакт';
     if (item.kind === 'sword') {
       let text = 'Урон ' + item.damage;
       if (item.ult) text += ' · Ульта ' + item.ult.damage;

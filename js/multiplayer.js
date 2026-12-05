@@ -22,6 +22,8 @@ MB.Multiplayer = {
   stateT: 0,
   bound: false,
   statusText: 'НЕ ПОДКЛЮЧЕНО',
+  pendingCreate: null,
+  createTimer: 0,
 
   el(id) { return document.getElementById(id); },
 
@@ -108,8 +110,8 @@ MB.Multiplayer = {
   },
 
   hintNoServer() {
-    this.status('СЕРВЕР НЕ ЗАПУЩЕН · ЗАПУСТИ start_multiplayer.bat — АДРЕС БУДЕТ В ЕГО ОКНЕ ' +
-      '(обычно ' + this.localPageUrl() + ')', 'bad');
+    this.status('СЕРВЕР НЕ ЗАПУЩЕН · ИНТЕРНЕТ НЕ НУЖЕН — ЗАПУСТИ start_multiplayer.bat, ' +
+      'АДРЕС БУДЕТ В ЕГО ОКНЕ (обычно ' + this.localPageUrl() + ')', 'bad');
   },
 
   open() {
@@ -139,16 +141,12 @@ MB.Multiplayer = {
       this.send({ t: 'list' });
       return;
     }
-    if (!this.url) {
-      this.hintNoServer();
-      return;
-    }
     if (this.mixedBlocked(this.url)) {
       this.status('БРАУЗЕР БЛОКИРУЕТ ws:// ИЗ https-СТРАНИЦЫ · ' +
         'ОТКРОЙ http://127.0.0.1:8091/?mp=1', 'bad');
       return;
     }
-    this.connect(this.url);
+    this.connectBest();
   },
 
   close() {
@@ -209,6 +207,9 @@ MB.Multiplayer = {
       self.connected = false;
       self.lobby = null;
       self.you = null;
+      self.pendingCreate = null;
+      clearTimeout(self.createTimer);
+      self.setCreateBusy(false);
       self.renderLobby();
       if (was) {
         self.status('СОЕДИНЕНИЕ ЗАКРЫТО (' + (event.code || 1006) + ') — ПЕРЕПОДКЛЮЧИСЬ', 'bad');
@@ -216,6 +217,116 @@ MB.Multiplayer = {
         self.hintNoServer();
       }
     };
+  },
+
+  // Возможные адреса сервера: параметр, сохранённый, свой origin, порты 8091–8096.
+  candidates() {
+    const list = [];
+    const self = this;
+    const add = function (value) {
+      const target = self.normalizeServer(value);
+      if (!target) return;
+      if (self.mixedBlocked(target)) return;
+      if (list.indexOf(target) < 0) list.push(target);
+    };
+    try {
+      const params = new URLSearchParams(location.search);
+      add(params.get('server'));
+    } catch (e) { /* пусто */ }
+    add(this.url);
+    try {
+      if ((location.protocol === 'http:' || location.protocol === 'https:') && location.port) {
+        add((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+      }
+    } catch (e) { /* пусто */ }
+    if (location.protocol !== 'https:') {
+      for (let port = 8091; port <= 8096; port += 1) add('ws://127.0.0.1:' + port);
+      add('ws://localhost:8091');
+    }
+    return list;
+  },
+
+  probe(target, ms) {
+    return new Promise(function (resolve) {
+      let ws = null;
+      try {
+        ws = new WebSocket(target);
+      } catch (e) {
+        resolve(false);
+        return;
+      }
+      let done = false;
+      const finish = function (ok) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        try { ws.close(); } catch (e) { /* пусто */ }
+        resolve(ok);
+      };
+      const timer = setTimeout(function () { finish(false); }, ms || 1200);
+      ws.onopen = function () { finish(true); };
+      ws.onerror = function () { finish(false); };
+      ws.onclose = function () { finish(false); };
+    });
+  },
+
+  // Автопоиск: перебирает адреса, пока какой-нибудь не ответит.
+  async connectBest() {
+    if (this.connected) {
+      this.send({ t: 'list' });
+      return;
+    }
+    if (this.connecting) return;
+    const list = this.candidates();
+    if (!list.length) {
+      this.hintNoServer();
+      this.pendingCreate = null;
+      this.setCreateBusy(false);
+      return;
+    }
+    this.connecting = true;
+    for (let i = 0; i < list.length; i += 1) {
+      this.status('ИЩУ СЕРВЕР… ' + (i + 1) + '/' + list.length + ' · ' + list[i]);
+      const ok = await this.probe(list[i]);
+      if (ok) {
+        this.connecting = false;
+        this.connect(list[i]);
+        return;
+      }
+    }
+    this.connecting = false;
+    this.pendingCreate = null;
+    clearTimeout(this.createTimer);
+    this.setCreateBusy(false);
+    this.hintNoServer();
+  },
+
+  // Ссылка-приглашение: открывает лобби и сразу подключает к этому серверу.
+  inviteLink() {
+    let ws = '';
+    try { ws = this.connected ? this.url : ''; } catch (e) { /* пусто */ }
+    try {
+      if ((location.protocol === 'http:' || location.protocol === 'https:') && location.port) {
+        const base = location.origin + '/?mp=1';
+        if (ws && !this.mixedBlocked(ws)) {
+          return base + '&server=' + encodeURIComponent(ws);
+        }
+        return base;
+      }
+    } catch (e) { /* пусто */ }
+    return this.localPageUrl();
+  },
+
+  copyInvite() {
+    const text = this.inviteLink();
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text);
+      }
+    } catch (e) { /* пусто */ }
+    if (MB.UI && MB.UI.toast) {
+      MB.UI.toast('ССЫЛКА-ПРИГЛАШЕНИЕ СКОПИРОВАНА: ' + text, 'info');
+    }
   },
 
   disconnect() {
@@ -259,6 +370,8 @@ MB.Multiplayer = {
       self.connect(server ? server.value : self.url);
     });
     click('btn-mp-refresh', function () { self.send({ t: 'list' }); });
+    click('btn-mp-find', function () { self.connectBest(); });
+    click('btn-mp-invite', function () { self.copyInvite(); });
     click('btn-mp-create', function () { self.createFromForm(); });
     click('btn-mp-leave', function () { self.leave(); });
     click('btn-mp-start', function () { self.startMatch(); });
@@ -276,22 +389,70 @@ MB.Multiplayer = {
     }
   },
 
+  setCreateBusy(on, label) {
+    const btn = this.el('btn-mp-create');
+    if (!btn) return;
+    btn.disabled = !!on;
+    btn.textContent = on ? (label || 'СОЗДАЮ…') : 'СОЗДАТЬ';
+  },
+
+  armCreateTimeout(ms) {
+    const self = this;
+    clearTimeout(this.createTimer);
+    this.createTimer = setTimeout(function () {
+      if (self.lobby) return;
+      self.pendingCreate = null;
+      self.setCreateBusy(false);
+      MB.Multiplayer.status('ЛОББИ НЕ СОЗДАНО — СЕРВЕР НЕ ОТВЕТИЛ', 'bad');
+      if (MB.UI && MB.UI.toast) {
+        MB.UI.toast('СЕРВЕР НЕ ОТВЕТИЛ — ЗАПУСТИ start_multiplayer.bat', 'warn');
+      }
+    }, ms || 8000);
+  },
+
   createFromForm() {
-    if (!this.connected) {
-      this.hintNoServer();
-      MB.UI.toast('СНАЧАЛА ЗАПУСТИ СЕРВЕР И ПОДКЛЮЧИСЬ', 'warn');
-      return;
-    }
     const name = this.el('mp-create-name');
     const pass = this.el('mp-create-pass');
     const max = this.el('mp-create-max');
-    this.send({
+    const payload = {
       t: 'create',
-      name: name ? name.value : '',
-      password: pass ? pass.value : '',
-      maxPlayers: max ? max.value : 4
-    });
+      name: name ? String(name.value || '').trim().slice(0, 24) : '',
+      password: pass ? String(pass.value || '') : '',
+      maxPlayers: max ? parseInt(max.value, 10) || 4 : 4
+    };
+    if (this.connected && this.send(payload)) {
+      if (pass) pass.value = '';
+      this.pendingCreate = null;
+      this.setCreateBusy(true);
+      this.status('СОЗДАЮ ЛОББИ…');
+      this.armCreateTimeout(8000);
+      return;
+    }
+    // Ещё не подключены: запоминаем и создаём сразу после hello.
+    this.pendingCreate = { payload: payload, at: Date.now() };
+    this.setCreateBusy(true, 'ПОДКЛЮЧАЮСЬ…');
+    this.status('ПОДКЛЮЧАЮСЬ, ЗАТЕМ СОЗДАМ ЛОББИ…');
     if (pass) pass.value = '';
+    if (MB.UI && MB.UI.toast) {
+      MB.UI.toast('ПОДКЛЮЧАЮСЬ К СЕРВЕРУ — ЛОББИ СОЗДАСТСЯ САМО', 'info');
+    }
+    this.armCreateTimeout(15000);
+    if (!this.connecting) this.connectBest();
+  },
+
+  flushPendingCreate() {
+    if (!this.pendingCreate) return;
+    const payload = this.pendingCreate.payload;
+    this.pendingCreate = null;
+    clearTimeout(this.createTimer);
+    if (this.send(payload)) {
+      this.setCreateBusy(true);
+      this.status('СОЗДАЮ ЛОББИ…');
+      this.armCreateTimeout(8000);
+    } else {
+      this.setCreateBusy(false);
+      if (MB.UI && MB.UI.toast) MB.UI.toast('НЕ УДАЛОСЬ ОТПРАВИТЬ СОЗДАНИЕ ЛОББИ', 'warn');
+    }
   },
 
   sendChat() {
@@ -329,6 +490,7 @@ MB.Multiplayer = {
     if (msg.t === 'hello') {
       this.playerId = msg.id;
       if (msg.name) this.name = msg.name;
+      this.flushPendingCreate();
       return;
     }
     if (msg.t === 'lobbies') {
@@ -339,6 +501,11 @@ MB.Multiplayer = {
     if (msg.t === 'joined') {
       this.lobby = msg.lobby;
       this.you = msg.you;
+      clearTimeout(this.createTimer);
+      this.setCreateBusy(false);
+      if (this.lobby && this.lobby.name) {
+        this.status('ЛОББИ: ' + this.lobby.name, 'good');
+      }
       this.renderLobby();
       return;
     }
@@ -385,10 +552,15 @@ MB.Multiplayer = {
       this.lobby = null;
       this.you = null;
       this.active = false;
+      clearTimeout(this.createTimer);
+      this.setCreateBusy(false);
       this.renderLobby();
       return;
     }
     if (msg.t === 'error') {
+      clearTimeout(this.createTimer);
+      this.pendingCreate = null;
+      this.setCreateBusy(false);
       MB.UI.toast(msg.message || 'Ошибка мультиплеера', 'warn');
     }
   },
