@@ -37,7 +37,10 @@ MB.Rules = {
       return { amount: 0, extraAttempt: false, already: true };
     }
 
-    run.money += MB.Config.reward;
+    const award = Math.max(0, Math.round(
+      options.reward == null ? MB.Config.reward : Number(options.reward) || 0
+    ));
+    run.money += award;
     run.cleared.push(bossId);
     run.order.push(bossId);
     run.kills += 1;
@@ -51,7 +54,7 @@ MB.Rules = {
       }
     }
 
-    return { amount: MB.Config.reward, extraAttempt: extraAttempt, already: false };
+    return { amount: award, extraAttempt: extraAttempt, already: false };
   },
 
   // Смерть игрока. Когда попытки кончились — забег проигран, деньги сгорают.

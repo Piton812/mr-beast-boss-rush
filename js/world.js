@@ -151,7 +151,8 @@ MB.World = {
 
   buildArena(id) {
     this.clear();
-    const theme = MB.Data.arenas[id];
+    let theme = MB.Data.arenas[id];
+    if (!theme && MB.NewYear && MB.NewYear.ARENAS) theme = MB.NewYear.ARENAS[id];
     if (!theme) throw new Error('Неизвестная арена: ' + id);
     this.theme = theme;
     const half = theme.half || MB.Config.arena.half;
@@ -1612,6 +1613,33 @@ MB.World = {
     MB.Models.box(scene, 'cartLamp', 0.5, 0.5, 0.5, '#ffd400', cart, 0, 1.0, 1.9,
       { glow: '#ffd400' });
     this.minecart = cart;
+
+    // Вторая вагонетка (для кат-сцены: в неё прыгает Крот).
+    const cart2 = new BABYLON.TransformNode('minecartIntro2', scene);
+    cart2.parent = this.root;
+    cart2.position.set(-4.6, 0.95, 6);
+    MB.Models.box(scene, 'cart2Body', 3.0, 1.5, 4.4, '#3a3340', cart2, 0, 0, 0);
+    MB.Models.box(scene, 'cart2Bottom', 2.6, 0.3, 4.0, '#2a2430', cart2, 0, -0.7, 0);
+    for (let w2 = -1; w2 <= 1; w2 += 2) {
+      for (let n2 = -1; n2 <= 1; n2 += 2) {
+        MB.Models.box(scene, 'cart2Wheel' + w2 + '_' + n2, 0.9, 0.9, 0.3, '#8a97a8', cart2,
+          w2 * 1.1, -0.9, n2 * 1.3);
+      }
+    }
+    MB.Models.box(scene, 'cart2Lamp', 0.5, 0.5, 0.5, '#ffd400', cart2, 0, 1.0, 1.9,
+      { glow: '#ffd400' });
+    this.minecart2 = cart2;
+
+    // Тёмная пещера, из которой выходит Крот.
+    const cave = new BABYLON.TransformNode('mineCave', scene);
+    cave.parent = this.root;
+    cave.position.set(0, 0, -30);
+    MB.Models.box(scene, 'caveWallL', 8, 14, 3, '#1a1109', cave, -7, 7, 0);
+    MB.Models.box(scene, 'caveWallR', 8, 14, 3, '#1a1109', cave, 7, 7, 0);
+    MB.Models.box(scene, 'caveRoof', 22, 4, 3, '#241708', cave, 0, 13, 0);
+    MB.Models.box(scene, 'caveGlow', 6, 0.4, 0.4, '#ff7a3c', cave, 0, 0.4, 1.2,
+      { glow: '#ff7a3c' });
+    this.caveMouth = cave;
 
     // Лавовые трещины вдоль рельсов.
     for (let i = 0; i < 6; i += 1) {

@@ -68,6 +68,7 @@ MB.Spectator = {
     if (youWin) {
       stat.wins += 1;
       this.points += bet;
+      if (this.duel && MB.Achievements) MB.Achievements.track('duelWins', 1);
     } else {
       stat.losses += 1;
       this.points = Math.max(0, this.points - bet);

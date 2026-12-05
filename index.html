@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0b0d12">
   <meta name="description" content="MR BEAST: БОСС-РАШ — 3D-челлендж по мотивам Minecraft: $10 000 за каждого босса.">
   <title>MR BEAST: БОСС-РАШ — $10 000 за босса</title>
-  <link rel="stylesheet" href="css/styles.css?v=c8f059b9">
+  <link rel="stylesheet" href="css/styles.css?v=9a8187bf">
 </head>
 <body>
   <canvas id="game" aria-label="Игровое поле"></canvas>
@@ -195,8 +195,17 @@
         </div>
         <div id="menu-pets" class="pet-grid"></div>
 
+        <div class="achievements-head">
+          <span>ДОСТИЖЕНИЯ</span>
+          <small id="achievements-status">ОТКРЫТО 0 / 35 · 0 AP</small>
+        </div>
+        <div id="menu-achievements" class="achievement-grid-wrap"></div>
+
         <button type="button" id="btn-inventory" class="btn btn-ghost btn-inventory">
           ИНВЕНТАРЬ
+        </button>
+        <button type="button" id="btn-ny" class="btn btn-ghost btn-inventory is-hidden">
+          🎄 НОВОГОДНИЙ ИВЕНТ
         </button>
         <button type="button" id="btn-mp" class="btn btn-ghost btn-inventory">
           МУЛЬТИПЛЕЕР
@@ -250,7 +259,7 @@
 
         <p class="legal">
           Фан-игра по мотивам челленджей MrBeast. Вся графика создана кодом,
-          внешние модели и текстуры не используются. · СБОРКА 2026-12-05 · c8f059b9
+          внешние модели и текстуры не используются. · СБОРКА 2026-12-05 · 9a8187bf
         </p>
       </div>
     </section>
@@ -379,6 +388,37 @@
         <div class="actions">
           <button type="button" id="btn-stream-yes" class="btn btn-primary">ДА, ВКЛЮЧИТЬ СТРИМ</button>
           <button type="button" id="btn-stream-no" class="btn btn-ghost">ИГРАТЬ БЕЗ ЧАТА</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== НОВОГОДНИЙ ИВЕНТ ===================== -->
+    <section id="screen-ny" class="screen modal">
+      <div class="card ny-modal">
+        <p class="eyebrow">СОБЫТИЕ</p>
+        <h2>НОВОГОДНИЙ ИВЕНТ</h2>
+        <p id="ny-status" class="note">ИВЕНТ АКТИВЕН · 15 ДЕКАБРЯ — 15 ЯНВАРЯ</p>
+        <div id="ny-bosses" class="ny-boss-grid"></div>
+        <div class="ny-minigames-head">МИНИ-ИГРЫ · 4 ШТУКИ</div>
+        <div id="ny-minigames" class="ny-minigame-grid"></div>
+        <div class="actions">
+          <button type="button" id="btn-ny-close" class="btn btn-ghost">ЗАКРЫТЬ</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== МИНИ-ИГРА ===================== -->
+    <section id="screen-minigame" class="screen modal">
+      <div class="card ny-minigame-modal">
+        <p class="eyebrow">МИНИ-ИГРА</p>
+        <h2 id="mg-title">МИНИ-ИГРА</h2>
+        <p id="mg-banner" class="mg-banner">МИНИ-ИГРА НАЧАЛАСЬ</p>
+        <p id="mg-hint" class="note"></p>
+        <div id="mg-stage" class="mg-stage"></div>
+        <div id="mg-hud" class="mg-hud"></div>
+        <div id="mg-result" class="mg-result is-hidden"></div>
+        <div class="actions">
+          <button type="button" id="btn-mg-close" class="btn btn-primary">ЗАБРАТЬ НАГРАДУ</button>
         </div>
       </div>
     </section>
@@ -771,39 +811,45 @@
   </div>
 
   <script src="vendor/babylon.js"></script>
-  <script src="js/config.js?v=c8f059b9"></script>
-  <script src="js/utils.js?v=c8f059b9"></script>
-  <script src="js/rules.js?v=c8f059b9"></script>
-  <script src="js/data.js?v=c8f059b9"></script>
-  <script src="js/cases.js?v=c8f059b9"></script>
-  <script src="js/team.js?v=c8f059b9"></script>
-  <script src="js/classes.js?v=c8f059b9"></script>
-  <script src="js/winter.js?v=c8f059b9"></script>
-  <script src="js/items.js?v=c8f059b9"></script>
-  <script src="js/quests.js?v=c8f059b9"></script>
-  <script src="js/daily.js?v=c8f059b9"></script>
-  <script src="js/properties.js?v=c8f059b9"></script>
-  <script src="js/secrets.js?v=c8f059b9"></script>
-  <script src="js/cameos.js?v=c8f059b9"></script>
-  <script src="js/artifacts.js?v=c8f059b9"></script>
-  <script src="js/audio.js?v=c8f059b9"></script>
-  <script src="js/input.js?v=c8f059b9"></script>
-  <script src="js/gamepad.js?v=c8f059b9"></script>
-  <script src="js/touch.js?v=c8f059b9"></script>
-  <script src="js/models.js?v=c8f059b9"></script>
-  <script src="js/effects.js?v=c8f059b9"></script>
-  <script src="js/world.js?v=c8f059b9"></script>
-  <script src="js/player.js?v=c8f059b9"></script>
-  <script src="js/allies.js?v=c8f059b9"></script>
-  <script src="js/bossai_core.js?v=c8f059b9"></script>
-  <script src="js/bossai_behaviors.js?v=c8f059b9"></script>
-  <script src="js/titles.js?v=c8f059b9"></script>
-  <script src="js/pets.js?v=c8f059b9"></script>
-  <script src="js/combo.js?v=c8f059b9"></script>
-  <script src="js/finalblow.js?v=c8f059b9"></script>
-  <script src="js/stream.js?v=c8f059b9"></script>
-  <script src="js/spectator.js?v=c8f059b9"></script>
-  <script src="js/multiplayer.js?v=c8f059b9"></script>
-  <script src="js/ui.js?v=c8f059b9"></script>
-  <script src="js/game.js?v=c8f059b9"></script></body>
+  <script src="js/config.js?v=9a8187bf"></script>
+  <script src="js/utils.js?v=9a8187bf"></script>
+  <script src="js/rules.js?v=9a8187bf"></script>
+  <script src="js/data.js?v=9a8187bf"></script>
+  <script src="js/cases.js?v=9a8187bf"></script>
+  <script src="js/team.js?v=9a8187bf"></script>
+  <script src="js/classes.js?v=9a8187bf"></script>
+  <script src="js/winter.js?v=9a8187bf"></script>
+  <script src="js/items.js?v=9a8187bf"></script>
+  <script src="js/quests.js?v=9a8187bf"></script>
+  <script src="js/daily.js?v=9a8187bf"></script>
+  <script src="js/properties.js?v=9a8187bf"></script>
+  <script src="js/secrets.js?v=9a8187bf"></script>
+  <script src="js/cameos.js?v=9a8187bf"></script>
+  <script src="js/artifacts.js?v=9a8187bf"></script>
+  <script src="js/newyear.js?v=9a8187bf"></script>
+  <script src="js/minigames.js?v=9a8187bf"></script>
+  <script src="js/audio.js?v=9a8187bf"></script>
+  <script src="js/input.js?v=9a8187bf"></script>
+  <script src="js/gamepad.js?v=9a8187bf"></script>
+  <script src="js/touch.js?v=9a8187bf"></script>
+  <script src="js/models.js?v=9a8187bf"></script>
+  <script src="js/ny_models.js?v=9a8187bf"></script>
+  <script src="js/effects.js?v=9a8187bf"></script>
+  <script src="js/world.js?v=9a8187bf"></script>
+  <script src="js/player.js?v=9a8187bf"></script>
+  <script src="js/allies.js?v=9a8187bf"></script>
+  <script src="js/bossai_core.js?v=9a8187bf"></script>
+  <script src="js/bossai_behaviors.js?v=9a8187bf"></script>
+  <script src="js/ny_behaviors.js?v=9a8187bf"></script>
+  <script src="js/titles.js?v=9a8187bf"></script>
+  <script src="js/pets.js?v=9a8187bf"></script>
+  <script src="js/combo.js?v=9a8187bf"></script>
+  <script src="js/finalblow.js?v=9a8187bf"></script>
+  <script src="js/finisher.js?v=9a8187bf"></script>
+  <script src="js/stream.js?v=9a8187bf"></script>
+  <script src="js/achievements.js?v=9a8187bf"></script>
+  <script src="js/spectator.js?v=9a8187bf"></script>
+  <script src="js/multiplayer.js?v=9a8187bf"></script>
+  <script src="js/ui.js?v=9a8187bf"></script>
+  <script src="js/game.js?v=9a8187bf"></script></body>
 </html>

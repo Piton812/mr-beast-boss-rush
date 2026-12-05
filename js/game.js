@@ -54,6 +54,10 @@ MB.Game = {
     const bootParams = new URLSearchParams(location.search);
     this.noPause = bootParams.get('nopause') === '1';
     MB.UI.init();
+    if (MB.NewYear) {
+      MB.NewYear.register();
+      MB.NewYear.ensureProfile(this.profile);
+    }
     this.bindUICallbacks();
     this.settings = MB.UI.settings;
     if (MB.Gamepad) MB.Gamepad.init();
@@ -70,6 +74,8 @@ MB.Game = {
     if (MB.Combo) MB.Combo.reset();
     if (MB.FinalBlow) MB.FinalBlow.init();
     if (MB.Stream) MB.Stream.init();
+    if (MB.Achievements) MB.Achievements.init();
+    if (MB.NewYear) MB.NewYear.init();
     this.loadAdmin();
     this.applyCaseChances();
     this.detectAdminOwner();
@@ -289,7 +295,14 @@ MB.Game = {
       },
       onGuard: function (left) { MB.UI.setGuard(left); },
       onPotion: function (healed) {
+        self.potionsUsedThisFight = (self.potionsUsedThisFight || 0) + 1;
         MB.UI.toast('Зелье: +' + Math.round(healed) + ' HP', 'good');
+      },
+      onDodge: function () {
+        if (MB.Achievements) MB.Achievements.track('dodges', 1);
+      },
+      onBlock: function () {
+        if (MB.Achievements) MB.Achievements.track('blocks', 1);
       }
     };
   },
@@ -369,6 +382,7 @@ MB.Game = {
       secrets: { found: [], starDay: '' },
       cameos: { found: [] },
       artifacts: { owned: [], counts: {}, slots: { weapon: null, summon: null, transform: null, army: null }, bossKills: 0, rouletteTokens: 0 },
+      achievements: { owned: [], stats: {}, points: 0 },
       progress: MB.Classes ? MB.Classes.emptyProgress() : null
     };
     try {
@@ -379,6 +393,7 @@ MB.Game = {
         if (MB.Classes) MB.Classes.ensureProfile(this.profile);
         if (MB.Titles) MB.Titles.ensureProfile(this.profile);
         if (MB.Pets) MB.Pets.ensureProfile(this.profile);
+        if (MB.Achievements) MB.Achievements.ensureProfile(this.profile);
         return;
       }
       const loadout = data.loadout || {};
@@ -405,6 +420,8 @@ MB.Game = {
         artifacts: data.artifacts && typeof data.artifacts === 'object'
           ? data.artifacts
           : { owned: [], counts: {}, slots: { weapon: null, summon: null, transform: null, army: null }, bossKills: 0, rouletteTokens: 0 },
+        achievements: data.achievements && typeof data.achievements === 'object'
+          ? data.achievements : { owned: [], stats: {}, points: 0 },
         progress: data.progress && typeof data.progress === 'object' ? data.progress : null
       };
       MB.Items.ensureProfile(this.profile);
@@ -412,6 +429,7 @@ MB.Game = {
       if (MB.Classes) MB.Classes.ensureProfile(this.profile);
       if (MB.Titles) MB.Titles.ensureProfile(this.profile);
       if (MB.Pets) MB.Pets.ensureProfile(this.profile);
+      if (MB.Achievements) MB.Achievements.ensureProfile(this.profile);
     } catch (e) {
       this.profile = fallback;
       if (MB.Classes) MB.Classes.ensureProfile(this.profile);
@@ -877,6 +895,7 @@ MB.Game = {
     this.profile.wallet += value;
     this.persistProfile();
     if (MB.Titles) MB.Titles.check(this.profile);
+    if (MB.Achievements) MB.Achievements.check(this.profile);
     if (MB.UI && MB.UI.setProfile) MB.UI.setProfile(this.profile);
     return value;
   },
@@ -892,6 +911,7 @@ MB.Game = {
     this.persistRecords();
     this.persistProfile();
     if (MB.Titles) MB.Titles.check(this.profile);
+    if (MB.Achievements) MB.Achievements.check(this.profile);
     if (banked > 0 && MB.Quests) MB.Quests.track('bank', banked);
     MB.UI.setProfile(this.profile);
     MB.UI.setRecords(this.records);
@@ -1020,10 +1040,42 @@ MB.Game = {
     return 1;
   },
 
+  // Эльф-предатель крадёт расходник до конца боя.
+  stealForFight(boss) {
+    if (!this.run) return null;
+    const items = this.run.inventory || null;
+    if (!items) {
+      if (MB.UI && MB.UI.toast) MB.UI.toast('ЭЛЬФ ПОПЫТАЛСЯ УКРАСТЬ, НО НЕЧЕГО', 'warn');
+      return null;
+    }
+    const keys = Object.keys(items).filter(function (key) {
+      return (items[key] || 0) > 0;
+    });
+    if (!keys.length) {
+      if (MB.UI && MB.UI.toast) MB.UI.toast('ЭЛЬФ УКРАЛ БЫ, НО ИНВЕНТАРЬ ПУСТ', 'warn');
+      return null;
+    }
+    const key = keys[Math.floor(Math.random() * keys.length)];
+    items[key] -= 1;
+    if (!boss.mech) boss.mech = {};
+    if (!boss.mech.stolen) boss.mech.stolen = [];
+    boss.mech.stolen.push(key);
+    if (MB.UI && MB.UI.toast) {
+      MB.UI.toast('ЭЛЬФ УКРАЛ: ' + String(key).toUpperCase(), 'bad');
+    }
+    if (MB.Audio && MB.Audio.sfx) MB.Audio.sfx('warn');
+    return key;
+  },
+
   startBoss(id) {
-    const def = MB.Data.bosses[id];
+    let def = MB.Data.bosses[id];
+    if (!def && MB.NewYear) def = MB.NewYear.def(id);
     if (!def) {
       MB.UI.toast('Неизвестный босс: ' + id, 'bad');
+      return;
+    }
+    if (def.ny && MB.NewYear && !MB.NewYear.active()) {
+      MB.UI.toast('НОВОГОДНИЙ БОСС ДОСТУПЕН ТОЛЬКО В ИВЕНТ', 'bad');
       return;
     }
     if (!this.run) this.run = MB.Rules.createRun();
@@ -1033,6 +1085,7 @@ MB.Game = {
     if (MB.Stream) MB.Stream.stop();
     if (MB.Combo) MB.Combo.reset();
     if (MB.FinalBlow) MB.FinalBlow.cancel();
+    if (MB.Finisher) MB.Finisher.cancel();
     this.hubInventoryOpen = false;
     MB.UI.setHubInventoryVisible(false);
     this.introTimer = MB.Config.boss.introTime;
@@ -1041,12 +1094,25 @@ MB.Game = {
     const minecartIntro = def.introCinematic === 'minecart' &&
       introParams.get('skipintro') !== '1';
     if (minecartIntro) {
-      this.introTimer = 5.2;
-      this.cinematic = { t: 0, dur: 5.2 };
+      const cine = MB.Config.boss.moleCinematic || {};
+      const duration = cine.duration || 17.5;
+      this.introTimer = duration;
+      this.cinematic = {
+        t: 0, dur: duration, setup: false,
+        explosions: 0, lastBoom: 0,
+        boomAt: cine.boomStart || 5,
+        boomEnd: cine.boomEnd || 15,
+        jumpAt: cine.jumpAt || 3,
+        throwAt: cine.throwAt || 15.2,
+        fallAt: cine.fallAt || 16.3,
+        startCartZ: 18, endCartZ: -12,
+        dynStarted: false, dynDone: false, moleHidden: true
+      };
       this.playMinecartIntro(def);
     }
     this.fightTime = 0;
     this.fireworkRespawnT = 0;
+    this.potionsUsedThisFight = 0;
     this.victoryTimer = 0;
     this.flawless = true;
     this.currentBossId = id;
@@ -1146,32 +1212,120 @@ MB.Game = {
         vet ? 'ВЕТЕРАН · ' + this.arena.name : this.arena.name
       );
     }
-    MB.Audio.stopMusic();
+    // Музыка не прерывается при переходе к следующему боссу и в кат-сцене.
     MB.Audio.stopAll();
     MB.Audio.sfx('portal');
+    MB.Audio.startMusic('fight');
     this.setState('intro');
     MB.Input.lock();
     MB.UI.prompt('');
   },
 
-  // Камера кат-сцены Крота: проезд на вагонетке и падение в яму.
+  // Кат-сцена Крота: поездка, прыжок в вагонетку, взрывы, динамит и падение.
   updateCinematic(dt) {
     if (!this.cinematic) return;
     const c = this.cinematic;
     c.t += dt;
-    const k = Math.min(1, c.t / c.dur);
-    const fall = k < 0.55 ? 0 : (k - 0.55) / 0.45;
-    const z = 26 - k * 16;
-    const y = 3.4 - fall * fall * 16 + Math.sin(c.t * 9) * (fall > 0 ? 0.35 : 0.08);
-    const cam = this.camera;
-    cam.position.set(Math.sin(c.t * 3.4) * 0.35, Math.max(0.6, y), z);
-    cam.setTarget(new BABYLON.Vector3(
-      0, Math.max(1.2, y + (fall > 0 ? -0.6 : 0.6)), z - 12
-    ));
-    if (k >= 1) {
-      this.cinematic = null;
-      MB.Player.applyCamera();
+    const t = c.t;
+    if (!c.setup) this.setupMoleCinematic();
+    const ride = Math.min(1, t / Math.max(1, c.dur - 1.2));
+    const cartZ = c.startCartZ + (c.endCartZ - c.startCartZ) * ride;
+    const cartY = 0.95;
+    const shakeX = Math.sin(t * 6) * 0.04;
+    if (c.cartA) c.cartA.position.set(Math.sin(t * 1.3) * 0.15, cartY + shakeX, cartZ);
+    if (c.cartB) c.cartB.position.set(-4.6 + Math.cos(t * 1.1) * 0.12, cartY + shakeX, cartZ - 5);
+
+    const mole = this.boss ? this.boss.root : null;
+    if (mole) {
+      if (t < c.jumpAt) {
+        mole.setEnabled(false);
+        c.moleHidden = true;
+      } else if (t < c.jumpAt + 1.4) {
+        if (c.moleHidden) {
+          c.moleHidden = false;
+          mole.setEnabled(true);
+          mole.position.set(0, 2.0, -27);
+          MB.Effects.burst(new BABYLON.Vector3(0, 2, -27), '#8a6a3a', 1.6);
+          MB.Audio.sfx('jump');
+        }
+        const j = (t - c.jumpAt) / 1.4;
+        mole.position.set(
+          0 + (-4.6 - 0) * j,
+          2.0 + (1.6 - 2.0) * j + Math.sin(j * Math.PI) * 5.5,
+          -27 + (cartZ - 5 + 27) * j
+        );
+        mole.rotation.y = Math.PI;
+      } else if (t < c.fallAt) {
+        mole.setEnabled(true);
+        mole.position.set(-4.6, 1.6 + Math.sin(t * 7) * 0.08, cartZ - 5);
+        mole.rotation.y = Math.PI;
+      } else {
+        const f = Math.min(1, (t - c.fallAt) / Math.max(0.4, c.dur - c.fallAt));
+        mole.position.set(-4.6, 1.6 - f * f * 22, cartZ - 5);
+        mole.rotation.y = Math.PI + f * 2;
+      }
     }
+
+    const cam = this.camera;
+    if (t < c.fallAt) {
+      cam.position.set(Math.sin(t * 0.8) * 0.4, 2.4 + Math.sin(t * 5) * 0.08, cartZ + 2.2);
+      cam.setTarget(new BABYLON.Vector3(0, 1.2, cartZ - 16));
+    } else {
+      const f = Math.min(1, (t - c.fallAt) / Math.max(0.4, c.dur - c.fallAt));
+      cam.position.set(Math.sin(t * 2) * 0.3, 2.4 - f * f * 26, cartZ + 2.2);
+      cam.setTarget(new BABYLON.Vector3(-2, 1.0 - f * 20, cartZ - 6));
+      if (c.cartA) c.cartA.position.y = cartY - f * f * 24;
+      if (c.cartB) c.cartB.position.y = cartY - f * f * 24;
+      if (f > 0.9) MB.UI.setDarkness(0.55);
+    }
+
+    const cfg = MB.Config.boss.moleCinematic || {};
+    const count = Math.max(1, cfg.explosions || 10);
+    const step = (c.boomEnd - c.boomAt) / count;
+    if (t >= c.boomAt && t <= c.boomEnd && t - c.lastBoom >= step) {
+      c.lastBoom = t;
+      c.explosions += 1;
+      const side = c.explosions % 2 ? 1 : -1;
+      const p = new BABYLON.Vector3(
+        side * (2.6 + Math.random() * 3),
+        0.8 + Math.random() * 2,
+        cartZ - 4 - Math.random() * 10
+      );
+      MB.Effects.burst(p, '#ff7a3c', 1.5);
+      MB.Effects.shake(0.55);
+      MB.Audio.sfx('explosion');
+    }
+
+    if (t >= c.throwAt && !c.dynDone) {
+      if (!c.dynStarted) {
+        c.dynStarted = true;
+        c.dynFrom = new BABYLON.Vector3(-4.6, 2.6, cartZ - 5);
+        c.dynTo = new BABYLON.Vector3(0, 0.9, cartZ - 3);
+        if (c.dyn) {
+          c.dyn.setEnabled(true);
+          c.dyn.position.copyFrom(c.dynFrom);
+        }
+        MB.Audio.sfx('warn');
+      }
+      const j = Math.min(1, (t - c.throwAt) / 0.7);
+      if (c.dyn) {
+        c.dyn.position.set(
+          c.dynFrom.x + (c.dynTo.x - c.dynFrom.x) * j,
+          c.dynFrom.y + (c.dynTo.y - c.dynFrom.y) * j + Math.sin(j * Math.PI) * 3.2,
+          c.dynFrom.z + (c.dynTo.z - c.dynFrom.z) * j
+        );
+      }
+      if (j >= 1) {
+        c.dynDone = true;
+        if (c.dyn) c.dyn.setEnabled(false);
+        MB.Effects.burst(c.dynTo, '#ff7a3c', 2.6);
+        MB.Effects.shake(1.2);
+        MB.Audio.sfx('explosion');
+        MB.UI.toast('ДИНАМИТ РАЗРУШИЛ РЕЛЬСЫ!', 'bad');
+      }
+    }
+
+    if (t >= c.dur) this.finishMoleCinematic();
   },
 
   beginFight() {
@@ -1226,6 +1380,7 @@ MB.Game = {
     if (this.titleCheckT <= 0) {
       this.titleCheckT = 1;
       if (MB.Titles && this.profile) MB.Titles.check(this.profile);
+      if (MB.Achievements && this.profile) MB.Achievements.check(this.profile);
     }
     if (MB.Winter && MB.Winter.active) MB.Winter.update(dt);
     if (MB.Input.pressedOnce('F8') && this.adminActive()) this.toggleWinter();
@@ -1289,8 +1444,12 @@ MB.Game = {
     this.updateDebug();
   },
 
-  updateFight(dt) {
-    if (MB.FinalBlow) MB.FinalBlow.update(dt);
+  updateFight(realDt) {
+    if (MB.Minigames && MB.Minigames.active) return;
+    if (MB.FinalBlow) MB.FinalBlow.update(realDt);
+    if (MB.Finisher && MB.Finisher.active) MB.Finisher.update(realDt);
+    const dt = (MB.Finisher && MB.Finisher.active)
+      ? realDt * (MB.Finisher.slowFactor || 0.3) : realDt;
     const qteActive = !!(MB.FinalBlow && MB.FinalBlow.active);
     if (MB.Pets && !qteActive) MB.Pets.update(dt);
     if (MB.Combo) MB.Combo.update(dt);
@@ -1418,26 +1577,64 @@ MB.Game = {
     }
   },
 
-  // Кат-сцена Крота: вагонетка, взрывы и падение в яму.
+  // Кат-сцена Крота: подсказки по фазам.
   playMinecartIntro(def) {
     const self = this;
-    const lines = [
-      'ВАГОНЕТКА ТРОНУЛАСЬ…',
-      'СЗАДИ ВЗРЫВЫ!',
-      'ПОЛ ПРОРВАЛО — ПАДАЕМ В ЯМУ!',
-      'КРОТ УЖЕ ЖДЁТ ВНИЗУ!'
+    const cues = [
+      { t: 500, text: 'ВАГОНЕТКА ТРОНУЛАСЬ — ВПЕРЁД!', kind: 'warn' },
+      { t: 3100, text: 'ИЗ ПЕЩЕРЫ ВЫПРЫГИВАЕТ КРОТ!', kind: 'bad' },
+      { t: 5200, text: 'КРОТ ВЗРЫВАЕТ ВСЁ ВОКРУГ!', kind: 'warn' },
+      { t: 15200, text: 'ДИНАМИТ НА РЕЛЬСЫ!', kind: 'bad' },
+      { t: 16400, text: 'ПОЛ ПРОВАЛИЛСЯ — ПАДАЕМ В БЕЗДНУ!', kind: 'bad' }
     ];
-    lines.forEach(function (text, i) {
+    cues.forEach(function (cue) {
       setTimeout(function () {
-        if (self.state !== 'intro' || self.currentBossId !== def.id) return;
-        MB.UI.toast(text, i === lines.length - 1 ? 'bad' : 'warn');
-        if (i > 0) {
-          MB.Effects.shake(0.5 + i * 0.25);
-          MB.Effects.burst(new BABYLON.Vector3(0, 2, 14 - i * 4), '#ff7a3c', 1.6);
-          MB.Audio.sfx('explosion');
-        }
-      }, 300 + i * 1100);
+        if (self.state !== 'intro' || self.currentBossId !== def.id || !self.cinematic) return;
+        MB.UI.toast(cue.text, cue.kind);
+      }, cue.t);
     });
+  },
+
+  setupMoleCinematic() {
+    const c = this.cinematic;
+    if (!c || c.setup) return;
+    c.setup = true;
+    const world = MB.World || {};
+    c.cartA = world.minecart || null;
+    c.cartB = world.minecart2 || null;
+    c.cave = world.caveMouth || null;
+    c.cartBase = c.cartA ? c.cartA.position.clone() : new BABYLON.Vector3(0, 0.95, 14);
+    c.cart2Base = c.cartB ? c.cartB.position.clone() : new BABYLON.Vector3(-4.6, 0.95, 6);
+    if (c.cartA) c.cartA.position.set(0, 0.95, c.startCartZ);
+    if (c.cartB) c.cartB.position.set(-4.6, 0.95, c.startCartZ - 5);
+    if (this.boss) this.boss.root.setEnabled(false);
+    c.moleHidden = true;
+    c.dyn = MB.Models.box(this.scene, 'moleCinematicDyn', 0.6, 0.6, 0.6,
+      '#c8342a', null, 0, 0, 0);
+    c.dyn.setEnabled(false);
+  },
+
+  finishMoleCinematic() {
+    const c = this.cinematic;
+    this.cinematic = null;
+    if (c) {
+      if (c.cartA && c.cartBase) c.cartA.position.copyFrom(c.cartBase);
+      if (c.cartB && c.cart2Base) c.cartB.position.copyFrom(c.cart2Base);
+      if (c.dyn && !c.dyn.isDisposed()) c.dyn.dispose();
+    }
+    const boss = this.boss;
+    if (boss) {
+      boss.root.setEnabled(true);
+      const hx = boss.homeX == null ? 0 : boss.homeX;
+      const hz = boss.homeZ == null ? -8 : boss.homeZ;
+      boss.root.position.set(hx, 0, hz);
+      boss.root.rotation.y = 0;
+      boss.frozen = false;
+    }
+    MB.UI.setDarkness(0);
+    MB.Player.applyCamera();
+    // Бой начнёт основной цикл, когда introTimer дойдёт до нуля.
+    this.introTimer = 0;
   },
 
   refreshHud() {
@@ -1944,7 +2141,11 @@ MB.Game = {
     MB.UI.setDarkness(0);
     MB.UI.prompt('');
 
-    const result = MB.Rules.award(this.run, boss.def.id, { flawless: this.flawless });
+    const nyDef = MB.NewYear && MB.NewYear.def ? MB.NewYear.def(boss.def.id) : null;
+    const result = MB.Rules.award(this.run, boss.def.id, {
+      flawless: this.flawless,
+      reward: nyDef ? nyDef.reward : null
+    });
     if (this.finalBlowBonus > 1 && result.amount > 0) {
       const extra = Math.round(result.amount * (this.finalBlowBonus - 1));
       this.run.money += extra;
@@ -1968,10 +2169,35 @@ MB.Game = {
     }
     if (MB.Secrets) MB.Secrets.clearCurse(this.run);
     if (MB.Artifacts) MB.Artifacts.bossKilled(this);
+    if (nyDef) {
+      if (MB.NewYear) MB.NewYear.markKilled(this.profile, nyDef.id);
+      if (nyDef.itemId && MB.Artifacts) {
+        const nyItem = MB.Artifacts.itemById(nyDef.itemId);
+        if (nyItem) {
+          const grant = MB.Artifacts.grant(this.profile, nyItem);
+          if (grant) {
+            MB.UI.toast('ТРОФЕЙ: ' + nyItem.name.toUpperCase() +
+              (grant.duplicate ? ' · ПОВТОРКА' : ''), 'good');
+          }
+        }
+      }
+      if (nyDef.id === 'ny_beast_frost') {
+        MB.UI.toast('ТИТУЛ «ПОКОРИТЕЛЬ НГ» И ЗИМНИЙ СКИН ПОЛУЧЕНЫ!', 'good');
+      }
+      this.persistProfile();
+    }
+    if (MB.Achievements) {
+      MB.Achievements.onBossKill({
+        ny: !!boss.def.ny,
+        noPotions: !this.potionsUsedThisFight,
+        time: this.fightTime,
+        damageBy: boss.damageBy || null
+      });
+    }
     MB.Effects.shake(0.9);
     MB.Effects.burst(boss.root.position, boss.def.accent, 2);
     MB.UI.moneyRain();
-    MB.Audio.stopMusic();
+    // Трек продолжается через экран победы в следующего босса.
     MB.Audio.stopAll();
     MB.Audio.sfx('victory');
 
@@ -1993,6 +2219,7 @@ MB.Game = {
     });
     MB.UI.setAttempts(this.run.attempts);
     MB.UI.setMoney(this.run.money, false);
+    if (MB.Minigames && MB.Minigames.maybeAfterBoss) MB.Minigames.maybeAfterBoss();
     if (MB.Stream) MB.Stream.end('victory');
     if (MB.Combo) MB.Combo.reset();
   },
@@ -2115,6 +2342,7 @@ MB.Game = {
     this.victoryTimer = 0;
     if (MB.Stream) MB.Stream.end('death');
     if (MB.FinalBlow) MB.FinalBlow.cancel();
+    if (MB.Finisher) MB.Finisher.cancel();
     if (MB.Combo) MB.Combo.reset();
     MB.Input.setEnabled(false);
     MB.Input.setLook(false);
@@ -2618,6 +2846,7 @@ MB.Game = {
     if (MB.Stream) MB.Stream.stop();
     if (MB.Combo) MB.Combo.reset();
     if (MB.FinalBlow) MB.FinalBlow.cancel();
+    if (MB.Finisher) MB.Finisher.cancel();
     if (this.boss) {
       this.boss.dispose();
       this.boss = null;
@@ -2648,6 +2877,7 @@ MB.Game = {
     if (this.state !== 'fight') return;
     this.setState('pause');
     if (MB.FinalBlow) MB.FinalBlow.cancel();
+    if (MB.Finisher) MB.Finisher.cancel();
     MB.Input.setEnabled(false);
     MB.Input.setLook(false);
     MB.UI.showPause();

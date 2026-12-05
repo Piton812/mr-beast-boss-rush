@@ -44,6 +44,7 @@ MB.BossAI = {
 
       takeDamage(n, kind, point) {
         if (!b.alive) return 0;
+        if (b.finishing) return 0;
         if (b.qteLock) return 0;
         // Иммунитет к типам урона (например, чешуя Дракона Края не пробивается луком).
         if (def.immune && def.immune.indexOf(kind) >= 0) {
@@ -125,6 +126,19 @@ MB.BossAI = {
           return 0;
         }
         let mult = 1;
+        // Новогодние боссы: большой запас HP уравновешивается масштабом урона.
+        if (def.damageScale && kind !== 'dev' && kind !== 'spectator') {
+          n *= def.damageScale;
+        }
+        // Уклонение (Олень Рудольф).
+        if (def.dodgeChance && kind !== 'dev' && kind !== 'spectator' &&
+          b.t - (b.dodgeHintAt || -9) > 1.2) {
+          if (Math.random() < def.dodgeChance) {
+            b.dodgeHintAt = b.t;
+            MB.UI.toast(def.name.toUpperCase() + ': УКЛОНИЛСЯ', 'warn');
+            return 0;
+          }
+        }
         // Особенности боссов: слабые места, огонь и дальность стрел.
         if (def.arrowMul && kind === 'arrow') {
           n *= def.arrowMul;
@@ -143,6 +157,9 @@ MB.BossAI = {
         if (def.id === 'ravager' && b.state === 'stunned') mult = 1.5;
         if (def.id === 'warden' && b.phase >= 2) mult = 0.88;
         const dmg = Math.max(1, Math.round(n * mult));
+        if (!b.damageBy) b.damageBy = {};
+        const damageKind = kind || 'unknown';
+        b.damageBy[damageKind] = (b.damageBy[damageKind] || 0) + dmg;
         b.hp -= dmg;
         b.hitFlash = 0.12;
         const flashPoint = point || new BABYLON.Vector3(
@@ -173,7 +190,14 @@ MB.BossAI = {
           if (b.hp <= 0) b.hp = 1;
           MB.FinalBlow.trigger(b);
         }
-        if (b.hp <= 0) b.die();
+        if (b.hp <= 0) {
+          if (MB.Finisher && MB.Finisher.canUse(b, kind) &&
+            MB.Finisher.play(b, { kind: kind, point: flashPoint })) {
+            b.hp = 1;
+          } else {
+            b.die();
+          }
+        }
         return dmg;
       },
 

@@ -322,6 +322,10 @@ MB.Audio = {
         this.tone({ freq: 330, to: 760, dur: 0.3, type: 'sine', vol: 0.1 });
         this.tone({ freq: 520, to: 980, dur: 0.25, type: 'sine', vol: 0.05, delay: 0.12 });
         break;
+      case 'finisher':
+        this.noise({ dur: 0.38, vol: 0.22, freq: 400, to: 3200, filter: 'bandpass' });
+        this.tone({ freq: 180, to: 40, dur: 0.9, type: 'sawtooth', vol: 0.16, delay: 0.18 });
+        break;
       case 'explosion':
         this.noise({ dur: 0.6, vol: 0.32, freq: 1200, to: 60 });
         this.tone({ freq: 90, to: 28, dur: 0.55, type: 'sawtooth', vol: 0.16 });

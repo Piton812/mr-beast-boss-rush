@@ -267,8 +267,9 @@ MB.FinalBlow = {
       }
       if (MB.Audio && MB.Audio.sfx) MB.Audio.sfx('explosion');
       if (MB.Stream) MB.Stream.event('qteSuccess');
+      if (MB.Achievements) MB.Achievements.track('qteSuccess', 1);
       boss.hp = 0;
-      boss.die();
+      if (!(MB.Finisher && MB.Finisher.play(boss, { qte: true }))) boss.die();
     } else {
       boss.frozen = false;
       boss.hp = Math.min(boss.maxHp, Math.max(1, boss.hp) + boss.maxHp * 0.1);
@@ -280,6 +281,7 @@ MB.FinalBlow = {
       if (MB.Audio && MB.Audio.sfx) MB.Audio.sfx('phase');
       if (MB.Effects) MB.Effects.shake(0.5);
       if (MB.Stream) MB.Stream.event('qteFail');
+      if (MB.Achievements) MB.Achievements.track('qteFail', 1);
     }
   },
 

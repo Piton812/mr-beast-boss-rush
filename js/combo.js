@@ -145,6 +145,7 @@ MB.Combo = {
     }
     if (MB.Audio && MB.Audio.sfx) MB.Audio.sfx('hit');
     if (MB.Stream) MB.Stream.event('combo');
+    if (MB.Achievements) MB.Achievements.track('combos', 1);
     this.hudCache = '';
   },
 
@@ -175,6 +176,7 @@ MB.Combo = {
       MB.UI.toast('КОМБО: ВИХРЬ · ' + damage + ' УРОНА ПО ПЛОЩАДИ', 'good');
     }
     if (MB.Stream) MB.Stream.event('combo');
+    if (MB.Achievements) MB.Achievements.track('combos', 1);
   },
 
   earthquake() {
@@ -190,6 +192,7 @@ MB.Combo = {
       MB.UI.toast('КОМБО: ЗЕМЛЕТРЯСЕНИЕ · БОСС ОГЛУШЕН НА 3 СЕК', 'good');
     }
     if (MB.Stream) MB.Stream.event('combo');
+    if (MB.Achievements) MB.Achievements.track('combos', 1);
   },
 
   finalStrike() {
@@ -216,6 +219,7 @@ MB.Combo = {
       MB.UI.toast('КОМБО: ФИНАЛЬНЫЙ УДАР · 500 УРОНА', 'good');
     }
     if (MB.Stream) MB.Stream.event('combo');
+    if (MB.Achievements) MB.Achievements.track('combos', 1);
   },
 
   renderHud() {

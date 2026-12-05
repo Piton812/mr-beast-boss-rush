@@ -243,8 +243,11 @@ MB.Artifacts = {
       });
       out[def.id] = {
         id: def.id, name: def.name, cost: def.cost, icon: def.icon,
-        color: def.color, desc: def.desc, kind: 'mixed', elite: true,
-        requires: 'mansion', unlock: def.unlock, items: items
+        color: def.color, desc: def.desc, kind: 'mixed',
+        elite: def.event ? false : (def.elite !== false),
+        requires: def.event ? null : (def.requires === undefined ? 'mansion' : def.requires),
+        event: def.event || null,
+        unlock: def.unlock, items: items
       };
     });
     MB.Data.eliteCases = out;
@@ -281,6 +284,9 @@ MB.Artifacts = {
   },
 
   itemById(id) {
+    if (MB.NewYear && MB.NewYear.REWARD_ITEMS && MB.NewYear.REWARD_ITEMS[id]) {
+      return MB.NewYear.REWARD_ITEMS[id];
+    }
     const cases = (MB.Data && MB.Data.eliteCases) || {};
     let found = null;
     Object.keys(cases).forEach(function (key) {
@@ -435,6 +441,7 @@ MB.Artifacts = {
     const item = this.itemById(id);
     if (!item) return false;
     this.used[id] = used + 1;
+    if (MB.Achievements) MB.Achievements.track('artifactUses', 1);
     this.apply(item);
     this.renderHud();
     return true;
@@ -637,6 +644,54 @@ MB.Artifacts = {
           p.hp = p.maxHp;
           p.artifactDamageT = e.seconds || 30;
           p.artifactDamageMul = 2;
+        }
+        break;
+      // ---------- Новогодние предметы ----------
+      case 'salute': {
+        const hits = Math.max(1, e.hits || 1);
+        const amount = Math.max(1, e.amount || 200);
+        for (let i = 0; i < hits; i += 1) {
+          this.pending.push({ t: 0.2 + i * 0.16, fn: function () {
+            hit(amount, 'firework');
+            if (MB.Effects && boss && boss.root) {
+              MB.Effects.burst(boss.root.position, '#ffd400', 1.6);
+              MB.Audio.sfx('explosion');
+            }
+          } });
+        }
+        if (e.blind && boss) {
+          boss.blindT = Math.max(boss.blindT || 0, e.blind);
+          if (MB.UI && MB.UI.toast) {
+            MB.UI.toast('БОСС ОСЛЕПЛЁН НА ' + e.blind + ' СЕК', 'good');
+          }
+        }
+        break;
+      }
+      case 'execute':
+        if (boss && boss.alive && boss.hp <= boss.maxHp * (e.threshold || 0.15)) {
+          hit(boss.hp + 1, 'artifact');
+          if (MB.UI && MB.UI.toast) MB.UI.toast('ЗВЕЗДА ИСПОЛНИЛА ПРИГОВОР!', 'good');
+        } else if (MB.UI && MB.UI.toast) {
+          MB.UI.toast('ЗВЕЗДА ЖДЁТ: НУЖНО МЕНЬШЕ ' +
+            Math.round((e.threshold || 0.15) * 100) + '% HP', 'warn');
+        }
+        break;
+      case 'gift':
+        if (Math.random() < 0.5) {
+          hit(e.damage || 300, 'gift');
+        } else if (p) {
+          p.heal ? p.heal(p.maxHp * (e.heal || 0.3)) : null;
+          if (MB.UI && MB.UI.toast) MB.UI.toast('ПОДАРОК: +HP', 'good');
+        }
+        break;
+      case 'frostCrown':
+        if (boss) {
+          boss.freezeT = Math.max(boss.freezeT || 0, e.seconds || 12);
+        }
+        if (p) {
+          p.artifactDamageT = Math.max(p.artifactDamageT || 0, e.seconds || 12);
+          p.artifactDamageMul = Math.max(p.artifactDamageMul || 1, e.damageMul || 1.25);
+          p.artifactSlowImmune = Math.max(p.artifactSlowImmune || 0, e.seconds || 12);
         }
         break;
       default:

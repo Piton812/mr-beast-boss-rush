@@ -114,6 +114,7 @@ MB.Stream = {
 
   startFight() {
     this.active = true;
+    if (MB.Achievements) MB.Achievements.track('streams', 1);
     this.timer = 2.5;
     this.donationTimer = 20 + Math.random() * 8;
     this.damageT = 0;
@@ -274,6 +275,7 @@ MB.Stream = {
     if (!def) return null;
     const name = this.pickName();
     this.addDonation(name, def);
+    if (MB.Achievements) MB.Achievements.track('streamDonations', 1);
     if (def.kind === 'damage') {
       this.applyDamage(def.mul, def.seconds);
     } else if (def.kind === 'heal') {

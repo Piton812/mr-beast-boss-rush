@@ -123,6 +123,21 @@ MB.Titles = {
       desc: 'Выполнить 20 ежедневных челленджей',
       test: function (c) { return c.daily >= 20; },
       progress: function (c) { return c.daily + ' / 20'; }
+    },
+    {
+      id: 'ny_conqueror', group: 'victory', icon: '🎇', name: 'Покоритель НГ',
+      desc: 'Победить Биста Мороза в новогоднем ивенте',
+      eventOnly: true,
+      test: function () {
+        return !!(MB.NewYear && MB.NewYear.active() &&
+          MB.Game && MB.Game.profile && MB.Game.profile.ny &&
+          (MB.Game.profile.ny.bosses || []).indexOf('ny_beast_frost') >= 0);
+      },
+      progress: function () {
+        const p = MB.Game && MB.Game.profile;
+        const done = p && p.ny && (p.ny.bosses || []).indexOf('ny_beast_frost') >= 0;
+        return done ? 'БИСТ МОРОЗ ПОВЕРЖЕН' : '0 / 1';
+      }
     }
   ],
 
@@ -153,6 +168,31 @@ MB.Titles = {
       if (this.LIST[i].id === id) return this.LIST[i];
     }
     return null;
+  },
+
+  // Титулы ивента видны только в ивент (или если уже открыты).
+  visibleList() {
+    const nyOn = !!(MB.NewYear && MB.NewYear.active && MB.NewYear.active());
+    const profile = MB.Game && MB.Game.profile;
+    return this.LIST.filter(function (def) {
+      if (!def.eventOnly) return true;
+      if (nyOn) return true;
+      return MB.Titles.has(profile, def.id);
+    });
+  },
+
+  // Прямая выдача титула (например, за финального босса ивента).
+  unlock(profile, id) {
+    const def = this.def(id);
+    if (!profile || !def) return false;
+    this.ensureProfile(profile);
+    if (profile.titles.owned.indexOf(id) >= 0) return false;
+    profile.titles.owned.push(id);
+    this.refresh(profile);
+    if (MB.UI && MB.UI.toast) {
+      MB.UI.toast('ТИТУЛ ОТКРЫТ: ' + def.icon + ' ' + def.name.toUpperCase(), 'good');
+    }
+    return true;
   },
 
   stats(profile) {
@@ -313,13 +353,20 @@ MB.Titles = {
     if (!target) return;
     this.ensureProfile(target);
     const owned = target.titles.owned;
+    const visible = this.visibleList();
     const status = document.getElementById('titles-status');
-    if (status) status.textContent = 'ОТКРЫТО ' + owned.length + ' / ' + this.LIST.length;
+    if (status) {
+      const ownedVisible = owned.filter(function (id) {
+        return !MB.Titles.def(id) || !MB.Titles.def(id).eventOnly ||
+          visible.some(function (row) { return row.id === id; });
+      }).length;
+      status.textContent = 'ОТКРЫТО ' + ownedVisible + ' / ' + visible.length;
+    }
     box.textContent = '';
     const self = this;
     const ctx = this.context(target);
     this.GROUPS.forEach(function (group) {
-      const list = self.LIST.filter(function (def) { return def.group === group.id; });
+      const list = visible.filter(function (def) { return def.group === group.id; });
       if (!list.length) return;
       const head = document.createElement('div');
       head.className = 'title-group-head';

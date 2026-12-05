@@ -58,6 +58,15 @@ MB.UI = {
     click('btn-start', function () { if (self.callbacks.onStart) self.callbacks.onStart(); });
     click('btn-stream-yes', function () { if (self.callbacks.onStreamYes) self.callbacks.onStreamYes(); });
     click('btn-stream-no', function () { if (self.callbacks.onStreamNo) self.callbacks.onStreamNo(); });
+    click('btn-ny', function () {
+      if (MB.NewYear) MB.NewYear.open();
+    });
+    click('btn-ny-close', function () {
+      if (MB.NewYear) MB.NewYear.close();
+    });
+    click('btn-mg-close', function () {
+      if (MB.Minigames) MB.Minigames.close();
+    });
     click('btn-release-mouse', function () {
       if (MB.Input) MB.Input.hardRelease();
       if (MB.Audio) MB.Audio.hardStop();
@@ -285,7 +294,7 @@ MB.UI = {
   },
 
   show(name) {
-    const screens = ['menu', 'intro', 'victory', 'hub', 'pause', 'dead', 'final', 'mp', 'stream'];
+    const screens = ['menu', 'intro', 'victory', 'hub', 'pause', 'dead', 'final', 'mp', 'stream', 'ny', 'minigame'];
     screens.forEach(function (key) {
       const node = MB.UI.el('screen-' + key);
       if (node) node.classList.toggle('is-active', key === name);
@@ -302,6 +311,7 @@ MB.UI = {
     if (name !== 'cashout') this.hideCashout();
     if (name !== 'menu') this.hideInventory();
     if (name === 'menu') {
+      if (MB.NewYear) MB.NewYear.syncMenu();
       if (this.profile) this.updateMenu(this.profile);
       else this.refreshMenuRecords();
     }
@@ -309,7 +319,7 @@ MB.UI = {
 
   // Чистая кат-сцена: без карточки интро, HUD и сенсорных кнопок.
   showCinematic() {
-    const screens = ['menu', 'intro', 'victory', 'hub', 'pause', 'dead', 'final', 'mp', 'stream'];
+    const screens = ['menu', 'intro', 'victory', 'hub', 'pause', 'dead', 'final', 'mp', 'stream', 'ny', 'minigame'];
     screens.forEach(function (key) {
       const node = MB.UI.el('screen-' + key);
       if (node) node.classList.remove('is-active');
@@ -1913,6 +1923,7 @@ MB.UI = {
     if (MB.Secrets) MB.Secrets.renderMenu();
     if (MB.Cameos) MB.Cameos.renderMenu();
     if (MB.Artifacts) MB.Artifacts.renderMenu();
+    if (MB.Achievements) MB.Achievements.renderMenu(profile);
   },
 
   setClassChip(ids) {

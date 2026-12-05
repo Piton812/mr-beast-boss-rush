@@ -452,6 +452,7 @@ MB.Player = {
       MB.Audio.sfx('dash');
       if (MB.Pets) MB.Pets.onDodge(this);
       if (MB.Stream) MB.Stream.event('dodge');
+      if (this.hooks.onDodge) this.hooks.onDodge();
       return false;
     }
     const cfg = MB.Config.player;
@@ -478,7 +479,10 @@ MB.Player = {
       dmg = Math.max(dmg, o.minHearts * 10 *
         (this.adminBossDamage == null ? 1 : this.adminBossDamage));
     }
-    if (this.shielding) dmg *= (1 - cfg.shield.reduce);
+    if (this.shielding) {
+      dmg *= (1 - cfg.shield.reduce);
+      if (this.hooks.onBlock) this.hooks.onBlock();
+    }
     dmg = Math.max(1, Math.round(dmg));
     const reflect = this.armorItem ? (this.armorItem.reflect || 0) : 0;
     if (reflect > 0 && MB.Game && MB.Game.boss && MB.Game.boss.alive && kind !== 'reflect') {

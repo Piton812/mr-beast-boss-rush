@@ -1917,13 +1917,16 @@ select {
 
 .toasts {
   position: fixed;
-  right: 18px;
-  top: 96px;
+  left: 18px;
+  right: auto;
+  top: auto;
+  bottom: 176px;
   z-index: 60;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 8px;
-  max-width: min(360px, 80vw);
+  max-width: min(380px, 46vw);
   pointer-events: none;
 }
 
@@ -1935,8 +1938,9 @@ select {
   color: var(--text);
   font-size: 13px;
   font-weight: 700;
+  text-align: left;
   box-shadow: var(--shadow);
-  animation: toast-in 0.25s ease both;
+  animation: toast-in-left 0.25s ease both;
 }
 
 .toast-bad { border-color: var(--red); }
@@ -1945,8 +1949,16 @@ select {
 
 .toast.is-out {
   opacity: 0;
-  transform: translateX(14px);
+  transform: translateX(-14px);
   transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+/* Когда HUD скрыт (меню, лобби, финал) — сообщения у нижнего края. */
+html[data-mb-state="menu"] .toasts,
+html[data-mb-state="mp"] .toasts,
+html[data-mb-state="final"] .toasts,
+html[data-mb-state="dead"] .toasts {
+  bottom: 24px;
 }
 
 @keyframes toast-in {
@@ -2012,6 +2024,7 @@ select {
   .boss-bar { top: 68px; padding: 8px 10px 10px; width: 94vw; }
   .hud-bottom { left: 10px; right: 10px; bottom: 8px; }
   #hud-hint { display: none; }
+  .toasts { left: 10px; bottom: 128px; max-width: min(320px, 70vw); }
   .prompt { bottom: 96px; font-size: 11px; }
   .portal-btn { padding: 10px; gap: 8px; }
   .portal-num { font-size: 16px; min-width: 24px; }
@@ -2520,18 +2533,19 @@ body.is-phone.is-phone-hp .touch-top {
   top: calc(env(safe-area-inset-top, 0px) + 96px);
 }
 
-/* Сообщения в высокой телефонной раскладке — слева сверху, под HUD. */
-body.is-phone.is-phone-hp .toasts {
+/* Сообщения на телефоне — слева снизу, над джойстиком. */
+body.is-phone.is-phone-hp .toasts,
+body.is-phone .toasts,
+body.is-touch .toasts {
   left: calc(8px + env(safe-area-inset-left));
   right: auto;
-  top: calc(env(safe-area-inset-top, 0px) + 100px);
+  top: auto;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 184px);
   max-width: min(320px, 46vw);
 }
-body.is-phone.is-phone-hp .toast {
+body.is-phone .toast,
+body.is-touch .toast {
   animation-name: toast-in-left;
-}
-body.is-phone.is-phone-hp .toast.is-out {
-  transform: translateX(-14px);
 }
 
 /* Та же компактная раскладка, если сенсорные кнопки выключены,
@@ -2575,14 +2589,17 @@ body.is-phone.is-phone-hp .toast.is-out {
     right: calc(8px + env(safe-area-inset-right));
   }
   body.is-phone-hp .touch-top { top: calc(env(safe-area-inset-top, 0px) + 96px); }
-  body.is-phone-hp .toasts {
+  body.is-phone-hp .toasts,
+  body.is-phone .toasts,
+  body.is-touch .toasts {
     left: calc(8px + env(safe-area-inset-left));
     right: auto;
-    top: calc(env(safe-area-inset-top, 0px) + 100px);
-    max-width: min(320px, 46vw);
+    top: auto;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 150px);
+    max-width: min(300px, 44vw);
   }
-  body.is-phone-hp .toast { animation-name: toast-in-left; }
-  body.is-phone-hp .toast.is-out { transform: translateX(-14px); }
+  body.is-phone .toast,
+  body.is-touch .toast { animation-name: toast-in-left; }
 }
 
 @media (orientation: portrait) {
@@ -3665,6 +3682,317 @@ body.is-phone .cameos-grid { grid-template-columns: 1fr; }
 .pet-badge { color: var(--muted); font-size: 9px; font-weight: 900; letter-spacing: 0.08em; }
 .pet-card.is-owned .pet-badge { color: var(--green); }
 .pet-equip { width: auto; min-height: 0; padding: 4px 8px; font-size: 9px; }
+
+/* ===================== Достижения ===================== */
+.achievements-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 18px 0 10px;
+  text-align: left;
+}
+
+.achievements-head span {
+  color: var(--gold);
+  font-family: var(--black);
+  font-size: 18px;
+  letter-spacing: 0.12em;
+}
+
+.achievements-head small { color: var(--muted); font-size: 11px; }
+
+.achievement-grid-wrap { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+
+.ach-group-head {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  text-align: left;
+}
+
+.achievement-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ach-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-left: 3px solid #8ef0ff;
+  border-radius: 12px;
+  background: rgba(10, 16, 24, 0.9);
+  color: var(--text);
+  text-align: left;
+  opacity: 0.72;
+}
+
+.ach-card.is-owned {
+  opacity: 1;
+  border-color: rgba(61, 220, 132, 0.5);
+  background: rgba(12, 32, 22, 0.7);
+}
+
+.ach-card.is-secret { border-left-color: #b06cff; }
+
+.ach-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 20px;
+}
+
+.ach-info { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+.ach-info b { font-size: 12px; letter-spacing: 0.05em; }
+.ach-info small { color: var(--muted); font-size: 9px; line-height: 1.3; }
+.ach-progress { color: #8ef0ff; font-size: 9px; font-style: normal; font-weight: 900; }
+.ach-card.is-owned .ach-progress { color: var(--green); }
+
+.ach-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: 0 0 auto; }
+.ach-points { color: #ffd400; font-size: 10px; }
+.ach-reward { color: var(--muted); font-size: 8px; line-height: 1.25; text-align: right; max-width: 112px; }
+
+@media (max-width: 680px) {
+  .achievement-grid { grid-template-columns: 1fr; }
+}
+
+/* ===================== Новогодний ивент ===================== */
+.ny-modal { width: min(880px, 96vw); }
+.ny-minigame-modal { width: min(760px, 96vw); }
+
+.ny-boss-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 8px 0 16px;
+}
+
+.ny-boss-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-left: 3px solid var(--ny-color, #ffd400);
+  border-radius: 12px;
+  background: rgba(10, 16, 24, 0.9);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ny-boss-card.is-cleared {
+  border-color: rgba(61, 220, 132, 0.55);
+  background: rgba(12, 32, 22, 0.7);
+}
+
+.ny-boss-card.is-locked { opacity: 0.55; cursor: not-allowed; }
+
+.ny-boss-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 22px;
+}
+
+.ny-boss-info { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; }
+.ny-boss-info b { font-size: 12px; letter-spacing: 0.04em; }
+.ny-boss-info small { color: #8ef0ff; font-size: 9px; font-weight: 900; }
+.ny-boss-info em { color: var(--muted); font-size: 9px; font-style: normal; line-height: 1.3; }
+.ny-boss-side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.ny-boss-side b { color: var(--money); font-size: 11px; }
+.ny-boss-side small { color: var(--muted); font-size: 8px; font-weight: 900; }
+.ny-boss-card.is-cleared .ny-boss-side small { color: var(--green); }
+
+.ny-minigames-head {
+  margin: 12px 0 8px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  text-align: left;
+}
+
+.ny-minigame-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.ny-minigame-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 10px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  background: rgba(10, 16, 24, 0.9);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.ny-minigame-card b { font-size: 22px; }
+.ny-minigame-card span { font-size: 10px; font-weight: 900; text-align: center; }
+.ny-minigame-card small { color: var(--muted); font-size: 8px; }
+
+.mg-banner {
+  margin: 6px 0 2px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 212, 0, 0.14);
+  color: var(--gold);
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+
+.mg-banner.is-out { opacity: 0.35; }
+
+.mg-stage {
+  position: relative;
+  height: min(320px, 42vh);
+  margin: 10px 0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 20%, #16324a, #070d16 70%);
+  overflow: hidden;
+}
+
+.mg-hud {
+  min-height: 18px;
+  color: #8ef0ff;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
+.mg-result {
+  margin: 10px 0 0;
+  padding: 10px;
+  border-radius: 10px;
+  background: rgba(61, 220, 132, 0.12);
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 900;
+  text-align: center;
+}
+
+.mg-tree {
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
+  font-size: 150px;
+  line-height: 1;
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.mg-fall {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.mg-fall.is-bomb { background: rgba(232, 38, 42, 0.25); }
+
+.mg-santa {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 212, 0, 0.18);
+  font-size: 28px;
+  cursor: pointer;
+  transition: left 0.25s ease, top 0.25s ease;
+}
+
+.mg-coin {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 212, 0, 0.14);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.mg-box-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 10px;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.mg-box {
+  min-width: 88px;
+  padding: 10px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  background: rgba(20, 30, 42, 0.9);
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.mg-box:hover { border-color: var(--gold); }
+
+.mg-gift {
+  position: absolute;
+  left: 50%;
+  top: 26%;
+  transform: translateX(-50%);
+  font-size: 60px;
+}
+
+.mg-gift-small { font-size: 40px; }
+.mg-gift-medium { font-size: 60px; }
+.mg-gift-large { font-size: 84px; }
+
+.mg-sequence {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 900;
+}
+
+@media (max-width: 680px) {
+  .ny-boss-grid { grid-template-columns: 1fr; }
+  .ny-minigame-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 
 /* ===================== Музыка ===================== */
 .music-credit {
