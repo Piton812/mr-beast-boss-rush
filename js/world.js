@@ -33,6 +33,7 @@ MB.World = {
   escapeDynamite: null,
   escapeCrushRock: null,
   hubPortalPlatforms: [],
+  cameoRoots: [],
   hubFloor: 1,
   hubBaseY: 0,
   hubCenterRadius: 70,
@@ -82,6 +83,20 @@ MB.World = {
 
   clear() {
     this.setUnderwater(false);
+    // Камео-персонажи создаются отдельными узлами — убираем их вместе со сценой,
+    // иначе Гид и Ко остаются висеть в арене (и дублируются каждый заход в хаб).
+    const scene = this.scene;
+    const disposeCameo = function (node) {
+      if (node && !node.isDisposed()) node.dispose(false, false);
+    };
+    this.cameoRoots.forEach(disposeCameo);
+    this.cameoRoots = [];
+    if (scene && Array.isArray(scene.transformNodes)) {
+      scene.transformNodes.slice().forEach(function (node) {
+        if (!node || node.isDisposed()) return;
+        if (node.name && node.name.indexOf('cameo') === 0) disposeCameo(node);
+      });
+    }
     this.biteWarnings = [];
     this.pendingBite = null;
     this.seabed = null;
@@ -480,8 +495,10 @@ MB.World = {
       const guide = MB.Models.createGuide(scene);
       const gx = this.hubElevator.x - 9.5;
       const gz = this.hubElevator.z + 16;
+      guide.root.parent = this.root;
       guide.root.position.set(gx, baseY, gz);
       guide.root.rotation.y = Math.PI * 0.2;
+      this.cameoRoots.push(guide.root);
       cameos.push({ id: 'guide', x: gx, z: gz, radius: 4.2, mesh: guide.root });
     }
 
@@ -558,8 +575,10 @@ MB.World = {
       MB.Models.box(scene, 'hubBenchLegR', 0.22, 0.8, 0.22, '#2f2110',
         this.root, bx + 1.1, baseY + 0.4, bz);
       const knight = MB.Models.createKnightSeated(scene);
+      knight.root.parent = this.root;
       knight.root.position.set(bx + 0.7, baseY + 0.85, bz + 0.1);
       knight.root.rotation.y = Math.atan2(-bx, -bz);
+      this.cameoRoots.push(knight.root);
       cameos.push({ id: 'knight', x: bx, z: bz, radius: 3.8, mesh: knight.root });
       secrets.push({ id: 'bench', x: bx, z: bz, radius: 3.8 });
     }
@@ -578,6 +597,8 @@ MB.World = {
       const foundQuirrel = !!(MB.Cameos && MB.Game &&
         MB.Cameos.found(MB.Game.profile, 'quirrel'));
       const quirrel = MB.Models.createQuirrel(scene);
+      quirrel.root.parent = this.root;
+      this.cameoRoots.push(quirrel.root);
       if (foundQuirrel) {
         quirrel.root.position.set(landing.x, baseY, landing.z);
         quirrel.root.rotation.y = Math.PI;
@@ -630,8 +651,10 @@ MB.World = {
         open ? { glow: '#8a5f10' } : {});
       if (open) door.setEnabled(false);
       const beheaded = MB.Models.createBeheaded(scene);
+      beheaded.root.parent = this.root;
       beheaded.root.position.set(0, baseY, roomZ + 6);
       beheaded.root.rotation.y = Math.PI;
+      this.cameoRoots.push(beheaded.root);
       cameos.push({
         id: 'beheaded', x: 0, z: roomZ + 6, radius: 4.5, mesh: beheaded.root
       });
